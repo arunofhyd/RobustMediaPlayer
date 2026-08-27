@@ -977,27 +977,99 @@ if (document.pictureInPictureEnabled && pipToggle) {
     });
 }
 
-// Fullscreen Logic
-fullscreenToggle.addEventListener('click', () => {
-    const container = videoPlayer.parentElement;
-    if (!document.fullscreenElement) {
-        container.requestFullscreen().catch(err => {
-            showTemporaryAlert(`Error attempting to enable fullscreen: ${err.message}`, 'error');
+// --- Seamless Fullscreen & Screen Share Optimization ---
+const playerContainer = document.getElementById('playerContainer') || videoPlayer.parentElement;
+let idleCursorTimer = null;
+
+function isFullscreenActive() {
+    return !!(document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement || (playerContainer && playerContainer.classList.contains('seamless-fullscreen')));
+}
+
+function enterSeamlessFullscreen() {
+    const target = playerContainer || videoPlayer.parentElement;
+    const req = target.requestFullscreen || target.webkitRequestFullscreen || target.mozRequestFullScreen || target.msRequestFullscreen;
+    if (req) {
+        req.call(target, { navigationUI: 'hide' }).catch(() => {
+            target.classList.add('seamless-fullscreen');
+            updateFullscreenUI(true);
         });
     } else {
-        document.exitFullscreen();
+        target.classList.add('seamless-fullscreen');
+        updateFullscreenUI(true);
     }
-});
+}
 
-document.addEventListener('fullscreenchange', () => {
-    if (document.fullscreenElement) {
+function exitSeamlessFullscreen() {
+    const target = playerContainer || videoPlayer.parentElement;
+    if (document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement) {
+        const exit = document.exitFullscreen || document.webkitExitFullscreen || document.mozCancelFullScreen || document.msExitFullscreen;
+        if (exit) exit.call(document).catch(() => {});
+    }
+    if (target) {
+        target.classList.remove('seamless-fullscreen');
+        target.classList.remove('hide-cursor');
+    }
+    updateFullscreenUI(false);
+}
+
+function toggleSeamlessFullscreen() {
+    if (isFullscreenActive()) {
+        exitSeamlessFullscreen();
+    } else {
+        enterSeamlessFullscreen();
+    }
+}
+
+function updateFullscreenUI(active) {
+    if (active) {
         fullscreenToggle.innerHTML = '<i data-lucide="minimize" class="h-5 w-5 sm:h-6 sm:w-6"></i>';
-        fullscreenToggle.title = "Exit Fullscreen";
+        fullscreenToggle.title = "Exit Fullscreen (Esc / F)";
     } else {
         fullscreenToggle.innerHTML = '<i data-lucide="maximize" class="h-5 w-5 sm:h-6 sm:w-6"></i>';
-        fullscreenToggle.title = "Fullscreen";
+        fullscreenToggle.title = "Fullscreen (F / Double-Click)";
     }
     lucide.createIcons({ root: fullscreenToggle });
+}
+
+function resetIdleCursorTimer() {
+    const target = playerContainer || videoPlayer.parentElement;
+    if (!target) return;
+    if (!isFullscreenActive()) {
+        target.classList.remove('hide-cursor');
+        return;
+    }
+    target.classList.remove('hide-cursor');
+    clearTimeout(idleCursorTimer);
+    idleCursorTimer = setTimeout(() => {
+        if (isFullscreenActive() && !videoPlayer.paused) {
+            target.classList.add('hide-cursor');
+        }
+    }, 2500);
+}
+
+fullscreenToggle.addEventListener('click', toggleSeamlessFullscreen);
+
+// Double click video to toggle seamless fullscreen
+videoPlayer.addEventListener('dblclick', (e) => {
+    e.preventDefault();
+    toggleSeamlessFullscreen();
+});
+
+if (playerContainer) {
+    playerContainer.addEventListener('mousemove', resetIdleCursorTimer);
+    playerContainer.addEventListener('pointerdown', resetIdleCursorTimer);
+}
+
+['fullscreenchange', 'webkitfullscreenchange', 'mozfullscreenchange', 'MSFullscreenChange'].forEach(evt => {
+    document.addEventListener(evt, () => {
+        const target = playerContainer || videoPlayer.parentElement;
+        const active = isFullscreenActive();
+        if (!active && target) {
+            target.classList.remove('seamless-fullscreen');
+            target.classList.remove('hide-cursor');
+        }
+        updateFullscreenUI(active);
+    });
 });
 
 // Screenshot Logic
@@ -1688,9 +1760,12 @@ function handleKeydown(e) {
             break;
         case 'f': case 'F':
             if (e.repeat) return;
-            const container = videoPlayer.parentElement;
-            if (!document.fullscreenElement) container.requestFullscreen();
-            else document.exitFullscreen();
+            toggleSeamlessFullscreen();
+            break;
+        case 'Escape':
+            if (isFullscreenActive()) {
+                exitSeamlessFullscreen();
+            }
             break;
         case '[':
             adjustSubtitleOffset(e.shiftKey ? -0.5 : -0.1);
