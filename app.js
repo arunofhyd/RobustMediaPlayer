@@ -41,45 +41,18 @@ const playlistSidebar = document.getElementById('playlistSidebar');
 const playlistContainer = document.getElementById('playlistContainer');
 const playlistCount = document.getElementById('playlistCount');
 
-// Demo elements
+// Subtitle Elements
 const subtitleDemo = document.getElementById('subtitleDemo');
 const demoText = document.getElementById('demoText');
-const peekPreviewBtn = document.getElementById('peekPreviewBtn');
-
-// Input elements
 const subFontColorInput = document.getElementById('subFontColor');
 const subFontSizeInput = document.getElementById('subFontSize');
 const subFontFamilyInput = document.getElementById('subFontFamily');
 const subOffsetInput = document.getElementById('subOffset');
 const syncSubStartBtn = document.getElementById('syncSubStartBtn');
-const resetOffsetBtn = document.getElementById('resetOffsetBtn');
 const autoSyncBtn = document.getElementById('autoSyncBtn');
-const autoSyncStatus = document.getElementById('autoSyncStatus');
-const autoSyncStatusText = document.getElementById('autoSyncStatusText');
-const autoSyncConfidence = document.getElementById('autoSyncConfidence');
-const subDriftPreset = document.getElementById('subDriftPreset');
 
-// Subtitle Explorer Modal Elements
-const openSubtitleModalBtn = document.getElementById('openSubtitleModalBtn');
-const subtitleModal = document.getElementById('subtitleModal');
-const closeSubtitleModalBtn = document.getElementById('closeSubtitleModalBtn');
-const closeSubtitleModalBtn2 = document.getElementById('closeSubtitleModalBtn2');
-const cueSearchInput = document.getElementById('cueSearchInput');
-const cueListContainer = document.getElementById('cueListContainer');
-const cueCountBadge = document.getElementById('cueCountBadge');
-const modalActiveOffset = document.getElementById('modalActiveOffset');
-const cueModalSubtitle = document.getElementById('cueModalSubtitle');
-
-// 2-Point Anchor Sync Modal Elements
-const twoPointSyncBtn = document.getElementById('twoPointSyncBtn');
-const anchorSyncModal = document.getElementById('anchorSyncModal');
-const closeAnchorModalBtn = document.getElementById('closeAnchorModalBtn');
-const cancelAnchorBtn = document.getElementById('cancelAnchorBtn');
-const captureAnchor1Btn = document.getElementById('captureAnchor1Btn');
-const captureAnchor2Btn = document.getElementById('captureAnchor2Btn');
-const anchor1Status = document.getElementById('anchor1Status');
-const anchor2Status = document.getElementById('anchor2Status');
-const applyAnchorSyncBtn = document.getElementById('applyAnchorSyncBtn');
+const currentFontSizeSpan = document.getElementById('currentFontSize');
+const currentSubOffsetSpan = document.getElementById('currentSubOffset');
 
 // Video Filter Inputs
 const videoBrightnessInput = document.getElementById('videoBrightness');
@@ -89,15 +62,12 @@ const valBrightness = document.getElementById('valBrightness');
 const valContrast = document.getElementById('valContrast');
 const valSaturation = document.getElementById('valSaturation');
 
-const currentFontSizeSpan = document.getElementById('currentFontSize');
-const currentSubOffsetSpan = document.getElementById('currentSubOffset');
-
 // --- State Management ---
 let feedbackTimeout;
 let demoHideTimeout = null;
 let currentVideoBlobUrl = null;
-let currentMediaId = null; // For resume functionality
-let lastMediaFile = null; // Stored File object for local audio decoding
+let currentMediaId = null;
+let lastMediaFile = null;
 let hls;
 let originalCues = [];
 let activeTrack = null;
@@ -105,17 +75,13 @@ let playbackMode = 'normal'; // normal, loop-one, loop-all, shuffle
 const SUB_SETTINGS_KEY = 'subtitleSettings';
 const URL_HISTORY_KEY = 'urlHistory';
 
-// 2-Point Sync State
-let anchorPoint1 = null;
-let anchorPoint2 = null;
-
 // Audio Context State
 let audioCtx;
 let audioSource;
 let analyser;
 let isVisualizerRunning = false;
 let visualizerStyle = 'bars';
-let visualizerHue = 217; // Default Blue
+let visualizerHue = 217;
 let visualizerSaturation = 80;
 let visualizerLightness = 60;
 let isAudioFile = false;
@@ -144,7 +110,6 @@ themeToggle.addEventListener('click', () => {
     setTheme(isDark ? 'light' : 'dark');
 });
 
-// Initialize theme
 const storedTheme = localStorage.getItem('theme');
 if (storedTheme) {
     setTheme(storedTheme);
@@ -169,7 +134,7 @@ function updatePlaybackModeUI() {
     let title = 'Mode: Normal';
     let active = false;
 
-    videoPlayer.loop = false; // Reset native loop
+    videoPlayer.loop = false;
 
     switch(playbackMode) {
         case 'normal':
@@ -195,12 +160,10 @@ function updatePlaybackModeUI() {
             break;
     }
 
-    // Update Icon
     loopToggle.innerHTML = `<i data-lucide="${iconName}" class="h-5 w-5 sm:h-6 sm:w-6"></i>`;
     lucide.createIcons({ root: loopToggle });
     loopToggle.title = title;
 
-    // Update Style
     if (active) {
         loopToggle.classList.remove('bg-black/50', 'text-white');
         loopToggle.classList.add('bg-primary', 'text-primary-foreground');
@@ -212,8 +175,8 @@ function updatePlaybackModeUI() {
     showTemporaryAlert(title, 'info');
 }
 
-// --- Dynamic Subtitle Demo Logic ---
-function showSubtitleDemoTemporary(duration = 1600) {
+// --- Dynamic Subtitle Demo Logic (Appears on change, auto-hides) ---
+function showSubtitleDemoTemporary(duration = 1200) {
     if (!subtitleDemo || !demoText) return;
 
     if (demoHideTimeout) {
@@ -221,7 +184,6 @@ function showSubtitleDemoTemporary(duration = 1600) {
         demoHideTimeout = null;
     }
 
-    // Pick text to show: active cue if playing, or nearest cue, or default
     let textToShow = "The quick brown fox jumps over the lazy dog";
     if (activeTrack && activeTrack.activeCues && activeTrack.activeCues.length > 0) {
         textToShow = activeTrack.activeCues[0].text;
@@ -243,7 +205,6 @@ function showSubtitleDemoTemporary(duration = 1600) {
 
     demoText.textContent = textToShow;
     subtitleDemo.classList.remove('hidden');
-    // Trigger transition
     requestAnimationFrame(() => {
         subtitleDemo.classList.remove('demo-hidden');
         subtitleDemo.classList.add('demo-visible');
@@ -260,7 +221,7 @@ function showSubtitleDemoTemporary(duration = 1600) {
     }, duration);
 }
 
-// --- Subtitle Logic ---
+// --- Subtitle Styling & Offset Logic ---
 function loadSubtitleSettings() {
     const savedSettings = localStorage.getItem(SUB_SETTINGS_KEY);
     const defaultSettings = {
@@ -300,7 +261,6 @@ function applySubtitleStyles() {
 
     if (currentFontSizeSpan) currentFontSizeSpan.textContent = settings.fontSize;
     if (currentSubOffsetSpan) currentSubOffsetSpan.textContent = rawOffset;
-    if (modalActiveOffset) modalActiveOffset.innerHTML = `Offset: <strong class="text-primary font-mono">${rawOffset > 0 ? '+' : ''}${rawOffset}s</strong>`;
 
     localStorage.setItem(SUB_SETTINGS_KEY, JSON.stringify(settings));
 
@@ -334,7 +294,7 @@ function applySubtitleStyles() {
 
 function applySubtitleOffset() {
     const offset = parseFloat(subOffsetInput.value) || 0.0;
-    currentSubOffsetSpan.textContent = (offset >= 0 ? '+' : '') + offset.toFixed(1);
+    currentSubOffsetSpan.textContent = offset.toFixed(1);
 
     const tracks = videoPlayer.textTracks;
     let currentTrack = null;
@@ -356,7 +316,6 @@ function applySubtitleOffset() {
                 text: cue.text
             }));
             activeTrack = currentTrack;
-            updateCueExplorerUI();
         } else {
             currentTrack.addEventListener('load', applySubtitleOffset, { once: true });
             return;
@@ -375,133 +334,79 @@ function applySubtitleOffset() {
     });
     currentTrack.mode = 'showing';
     
-    // Update Spoken Line Sync Button
-    updateSyncButtonState();
+    // Update Quick Sync Button
+    if (originalCues.length > 0) {
+        const firstCue = originalCues[0];
+        syncSubStartBtn.textContent = `Sync to: "${firstCue.text.replace(/\n/g, ' ').substring(0, 18)}..."`;
+        syncSubStartBtn.onclick = () => {
+            const currentVidTime = videoPlayer.currentTime;
+            const newOffset = currentVidTime - firstCue.start;
+            subOffsetInput.value = newOffset.toFixed(1);
+            applySubtitleStyles();
+            showSubtitleDemoTemporary(1200);
+            showTemporaryAlert(`Synced to ${formatTime(currentVidTime)}`, 'success');
+        };
+    }
 }
 
-function updateSyncButtonState() {
-    if (originalCues.length === 0) {
-        syncSubStartBtn.innerHTML = `<span class="truncate">Wait for sub track...</span><i data-lucide="target" class="h-3.5 w-3.5 shrink-0 text-muted-foreground"></i>`;
-        lucide.createIcons({ root: syncSubStartBtn });
-        return;
-    }
-
-    const curTime = videoPlayer.currentTime || 0;
-    const offset = parseFloat(subOffsetInput.value) || 0;
-
-    // Find cue active right now or next upcoming cue
-    let targetCue = originalCues.find(c => (c.start + offset) <= curTime && (c.end + offset) >= curTime);
-    if (!targetCue) {
-        targetCue = originalCues.find(c => (c.start + offset) > curTime) || originalCues[0];
-    }
-
-    const previewSnippet = targetCue.text.replace(/\n/g, ' ').substring(0, 18);
-    syncSubStartBtn.innerHTML = `
-        <span class="truncate">Sync: "${previewSnippet}..."</span>
-        <i data-lucide="target" class="h-3.5 w-3.5 shrink-0 text-primary"></i>
-    `;
-    lucide.createIcons({ root: syncSubStartBtn });
-
-    syncSubStartBtn.onclick = () => {
-        const currentVidTime = videoPlayer.currentTime;
-        const newOffset = currentVidTime - targetCue.start;
-        subOffsetInput.value = newOffset.toFixed(1);
+// Attach live styling changes with temporary preview
+[subFontColorInput, subFontFamilyInput, subFontSizeInput, subOffsetInput].forEach(input => {
+    const eventType = input.type === 'range' ? 'input' : 'change';
+    input.addEventListener(eventType, () => {
         applySubtitleStyles();
-        showSubtitleDemoTemporary(1800);
-        showTemporaryAlert(`Synced subtitle to ${formatTime(currentVidTime)} (${newOffset >= 0 ? '+' : ''}${newOffset.toFixed(1)}s)`, 'success');
-    };
-}
+        showSubtitleDemoTemporary(1200);
+    });
+});
 
-function adjustSubtitleOffset(delta) {
-    const current = parseFloat(subOffsetInput.value) || 0;
-    const newOffset = Math.max(-60, Math.min(60, current + delta));
-    subOffsetInput.value = newOffset.toFixed(1);
-    applySubtitleStyles();
-    showSubtitleDemoTemporary(1500);
-    showFeedbackToast(`Subtitle Offset: ${newOffset >= 0 ? '+' : ''}${newOffset.toFixed(1)}s`);
-}
-
-function alignNearestCueToCurrentTime() {
-    if (!originalCues || originalCues.length === 0) {
-        showTemporaryAlert('Please load a subtitle file first.', 'error');
-        return;
-    }
-    const curTime = videoPlayer.currentTime || 0;
-    const offset = parseFloat(subOffsetInput.value) || 0;
-
-    let nearest = originalCues[0];
-    let minDiff = Math.abs((originalCues[0].start + offset) - curTime);
-    for (let i = 1; i < originalCues.length; i++) {
-        const diff = Math.abs((originalCues[i].start + offset) - curTime);
-        if (diff < minDiff) {
-            minDiff = diff;
-            nearest = originalCues[i];
-        }
-    }
-
-    const newOffset = curTime - nearest.start;
-    subOffsetInput.value = newOffset.toFixed(1);
-    applySubtitleStyles();
-    showSubtitleDemoTemporary(1800);
-    showTemporaryAlert(`Aligned to: "${nearest.text.substring(0, 15)}..." (${newOffset >= 0 ? '+' : ''}${newOffset.toFixed(1)}s)`, 'success');
-}
-
-// Audio-Based Auto-Sync Engine (VAD / Energy Cross-Correlation)
+// --- 1-Click Audio Auto-Sync Logic ---
 async function autoSyncSubtitlesToAudio() {
     if (!originalCues || originalCues.length === 0) {
-        showTemporaryAlert('Please load a subtitle file first.', 'error');
+        showTemporaryAlert('Load a subtitle file first.', 'error');
         return;
     }
     if (videoPlayer.style.display === 'none' || (!videoPlayer.src && !lastMediaFile)) {
-        showTemporaryAlert('Please load a video/audio file first.', 'error');
+        showTemporaryAlert('Load a video/audio file first.', 'error');
         return;
     }
 
     autoSyncBtn.disabled = true;
-    autoSyncStatus.classList.remove('hidden');
-    autoSyncStatusText.textContent = 'Extracting audio speech activity...';
-    autoSyncConfidence.textContent = '';
+    showTemporaryAlert('Analyzing audio speech bursts...', 'info');
 
     try {
         let audioBuffer = null;
         const AudioCtxClass = window.AudioContext || window.webkitAudioContext;
         const tempCtx = new AudioCtxClass();
 
-        // 1. Fast decoding from local file if available
         if (lastMediaFile) {
             try {
-                // Decode first ~15MB of audio data
                 const sliceSize = Math.min(lastMediaFile.size, 15 * 1024 * 1024);
                 const fileSlice = lastMediaFile.slice(0, sliceSize);
                 const arrayBuffer = await fileSlice.arrayBuffer();
                 audioBuffer = await tempCtx.decodeAudioData(arrayBuffer);
             } catch (e) {
-                console.warn('Direct slice decode error:', e);
+                console.warn('Audio slice decode error:', e);
             }
         }
 
-        // 2. Fallback: Fetch blob array buffer
         if (!audioBuffer && videoPlayer.src && videoPlayer.src.startsWith('blob:')) {
             try {
                 const resp = await fetch(videoPlayer.src);
                 const arrayBuffer = await resp.arrayBuffer();
                 audioBuffer = await tempCtx.decodeAudioData(arrayBuffer);
             } catch (e) {
-                console.warn('Fetch blob decode error:', e);
+                console.warn('Blob audio decode error:', e);
             }
         }
 
         if (audioBuffer) {
-            autoSyncStatusText.textContent = 'Computing subtitle alignment cross-correlation...';
-            
             const channelData = audioBuffer.getChannelData(0);
             const sampleRate = audioBuffer.sampleRate;
-            const duration = Math.min(audioBuffer.duration, 150); // analyze first 2.5 minutes
-            const binSizeSec = 0.05; // 50ms windows
+            const duration = Math.min(audioBuffer.duration, 150);
+            const binSizeSec = 0.05; // 50ms bins
             const totalBins = Math.floor(duration / binSizeSec);
             const samplesPerBin = Math.floor(sampleRate * binSizeSec);
 
-            // Compute RMS energy envelope
+            // Compute RMS volume envelope
             const audioEnergy = new Float32Array(totalBins);
             let totalEnergy = 0;
             for (let i = 0; i < totalBins; i++) {
@@ -529,7 +434,7 @@ async function autoSyncSubtitlesToAudio() {
                 speechActivity[i] = audioEnergy[i] > vadThreshold ? 1.0 : 0.0;
             }
 
-            // Subtitle Presence Envelope
+            // Subtitle Presence Mask
             const subPresence = new Float32Array(totalBins);
             originalCues.forEach(cue => {
                 const startBin = Math.max(0, Math.floor(cue.start / binSizeSec));
@@ -544,7 +449,6 @@ async function autoSyncSubtitlesToAudio() {
             const maxShiftBins = Math.floor(maxShiftSec / binSizeSec);
             let bestShiftBins = 0;
             let maxScore = -Infinity;
-            const scores = [];
 
             for (let shift = -maxShiftBins; shift <= maxShiftBins; shift++) {
                 let score = 0;
@@ -557,216 +461,50 @@ async function autoSyncSubtitlesToAudio() {
                     }
                 }
                 const normalizedScore = overlap > 0 ? score / Math.sqrt(overlap) : 0;
-                scores.push(normalizedScore);
                 if (normalizedScore > maxScore) {
                     maxScore = normalizedScore;
                     bestShiftBins = shift;
                 }
             }
 
-            const avgScore = scores.reduce((a, b) => a + b, 0) / scores.length;
-            const scoreVar = scores.reduce((a, b) => a + (b - avgScore) ** 2, 0) / scores.length;
-            const scoreStd = Math.sqrt(scoreVar) || 1;
-            const zScore = (maxScore - avgScore) / scoreStd;
-            const confidencePercent = Math.min(99, Math.max(50, Math.round(55 + zScore * 10)));
-
-            const optimalOffset = (bestShiftBins * binSizeSec);
+            const optimalOffset = bestShiftBins * binSizeSec;
             const clampedOffset = Math.max(-60, Math.min(60, optimalOffset));
             const roundedOffset = parseFloat(clampedOffset.toFixed(1));
 
             subOffsetInput.value = roundedOffset;
             applySubtitleStyles();
-            showSubtitleDemoTemporary(1800);
-
-            autoSyncStatusText.textContent = `Aligned offset: ${roundedOffset >= 0 ? '+' : ''}${roundedOffset.toFixed(1)}s`;
-            autoSyncConfidence.textContent = `${confidencePercent}% Match`;
-            showTemporaryAlert(`Auto-synced: ${roundedOffset >= 0 ? '+' : ''}${roundedOffset.toFixed(1)}s (${confidencePercent}% confidence)`, 'success');
+            showSubtitleDemoTemporary(1500);
+            showTemporaryAlert(`Auto-synced: ${roundedOffset >= 0 ? '+' : ''}${roundedOffset.toFixed(1)}s`, 'success');
         } else {
-            // If direct audio buffer decoding is unavailable, align nearest spoken cue
-            alignNearestCueToCurrentTime();
-            autoSyncStatusText.textContent = 'Aligned to nearest spoken cue.';
+            // Fallback: sync nearest cue to current time
+            const curTime = videoPlayer.currentTime || 0;
+            const offset = parseFloat(subOffsetInput.value) || 0;
+            let nearest = originalCues[0];
+            let minDiff = Math.abs((originalCues[0].start + offset) - curTime);
+            for (let i = 1; i < originalCues.length; i++) {
+                const diff = Math.abs((originalCues[i].start + offset) - curTime);
+                if (diff < minDiff) {
+                    minDiff = diff;
+                    nearest = originalCues[i];
+                }
+            }
+            const newOffset = curTime - nearest.start;
+            subOffsetInput.value = newOffset.toFixed(1);
+            applySubtitleStyles();
+            showSubtitleDemoTemporary(1200);
+            showTemporaryAlert(`Auto-synced to "${nearest.text.substring(0, 15)}..."`, 'success');
         }
         tempCtx.close().catch(() => {});
     } catch (err) {
         console.warn('Auto-sync error:', err);
-        alignNearestCueToCurrentTime();
+        showTemporaryAlert('Auto-sync failed.', 'error');
     } finally {
         autoSyncBtn.disabled = false;
     }
 }
 
-autoSyncBtn.addEventListener('click', autoSyncSubtitlesToAudio);
-
-// Connect styling inputs with dynamic preview triggering
-[subFontColorInput, subFontFamilyInput, subFontSizeInput, subOffsetInput].forEach(input => {
-    const eventType = input.type === 'range' ? 'input' : 'change';
-    input.addEventListener(eventType, () => {
-        applySubtitleStyles();
-        showSubtitleDemoTemporary(1600);
-    });
-});
-
-peekPreviewBtn.addEventListener('click', () => {
-    showSubtitleDemoTemporary(2500);
-});
-
-resetOffsetBtn.addEventListener('click', () => {
-    subOffsetInput.value = '0.0';
-    applySubtitleStyles();
-    showSubtitleDemoTemporary(1500);
-    showTemporaryAlert('Subtitle offset reset to 0.0s', 'info');
-});
-
-// Nudge Buttons Handling
-document.querySelectorAll('.nudge-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-        const nudgeVal = parseFloat(btn.getAttribute('data-nudge'));
-        if (nudgeVal === 0) {
-            subOffsetInput.value = '0.0';
-        } else {
-            const cur = parseFloat(subOffsetInput.value) || 0;
-            subOffsetInput.value = Math.max(-60, Math.min(60, cur + nudgeVal)).toFixed(1);
-        }
-        applySubtitleStyles();
-        showSubtitleDemoTemporary(1500);
-    });
-});
-
-// Framerate Drift Preset
-subDriftPreset.addEventListener('change', () => {
-    const speedRatio = parseFloat(subDriftPreset.value) || 1.0;
-    if (speedRatio === 1.0) {
-        showTemporaryAlert('Standard subtitle playback rate (1.0x)', 'info');
-        return;
-    }
-
-    if (originalCues.length === 0) {
-        showTemporaryAlert('Load a subtitle file first.', 'error');
-        subDriftPreset.value = '1.0';
-        return;
-    }
-
-    // Apply linear scaling across all cues
-    originalCues = originalCues.map(c => ({
-        start: c.start * speedRatio,
-        end: c.end * speedRatio,
-        text: c.text
-    }));
-
-    applySubtitleOffset();
-    showSubtitleDemoTemporary(1800);
-    showTemporaryAlert(`Framerate drift correction applied (${subDriftPreset.options[subDriftPreset.selectedIndex].text})`, 'success');
-});
-
-// --- Subtitle Explorer Modal Logic ---
-function updateCueExplorerUI() {
-    if (cueCountBadge) cueCountBadge.textContent = `${originalCues.length} cues`;
-    if (cueModalSubtitle) {
-        cueModalSubtitle.textContent = originalCues.length > 0 
-            ? `Search and align ${originalCues.length} dialogue lines with video playback`
-            : 'No subtitle track currently loaded';
-    }
-    renderCueExplorer(cueSearchInput ? cueSearchInput.value.toLowerCase().trim() : '');
-}
-
-function renderCueExplorer(filterText = '') {
-    if (!cueListContainer) return;
-    cueListContainer.innerHTML = '';
-
-    if (originalCues.length === 0) {
-        cueListContainer.innerHTML = `
-            <div class="text-center py-12 text-muted-foreground text-sm space-y-2">
-                <i data-lucide="file-question" class="h-10 w-10 mx-auto opacity-40"></i>
-                <p>No subtitle file loaded.</p>
-                <p class="text-xs opacity-70">Load an SRT or VTT file above to browse and sync cues.</p>
-            </div>
-        `;
-        lucide.createIcons({ root: cueListContainer });
-        return;
-    }
-
-    const curTime = videoPlayer.currentTime || 0;
-    const offset = parseFloat(subOffsetInput.value) || 0;
-
-    const filtered = originalCues.map((cue, idx) => ({ cue, idx }))
-        .filter(item => {
-            if (!filterText) return true;
-            return item.cue.text.toLowerCase().includes(filterText) ||
-                   formatTime(item.cue.start).includes(filterText);
-        });
-
-    if (filtered.length === 0) {
-        cueListContainer.innerHTML = `
-            <div class="text-center py-8 text-muted-foreground text-xs">
-                No subtitle lines matching "${filterText}".
-            </div>
-        `;
-        return;
-    }
-
-    filtered.forEach(({ cue, idx }) => {
-        const adjustedStart = cue.start + offset;
-        const adjustedEnd = cue.end + offset;
-        const isActive = curTime >= adjustedStart && curTime <= adjustedEnd;
-
-        const row = document.createElement('div');
-        row.className = `cue-item p-2.5 rounded-lg border border-border/40 hover:border-primary/40 bg-card flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 ${isActive ? 'active-cue' : ''}`;
-        row.setAttribute('data-cue-idx', idx);
-
-        const textDiv = document.createElement('div');
-        textDiv.className = 'min-w-0 flex-1 space-y-1';
-
-        const timingSpan = document.createElement('div');
-        timingSpan.className = 'flex items-center gap-2 text-[10px] font-mono text-muted-foreground';
-        timingSpan.innerHTML = `
-            <span class="cue-badge px-1.5 py-0.5 rounded bg-secondary text-secondary-foreground">#${idx + 1}</span>
-            <span>${formatTimeWithMs(adjustedStart)} → ${formatTimeWithMs(adjustedEnd)}</span>
-        `;
-
-        const contentP = document.createElement('p');
-        contentP.className = 'text-xs text-foreground font-medium leading-relaxed';
-        contentP.textContent = cue.text;
-
-        textDiv.appendChild(timingSpan);
-        textDiv.appendChild(contentP);
-
-        const actionsDiv = document.createElement('div');
-        actionsDiv.className = 'flex items-center gap-1.5 shrink-0 self-end sm:self-center';
-
-        const syncBtn = document.createElement('button');
-        syncBtn.type = 'button';
-        syncBtn.className = 'px-2.5 py-1 rounded bg-primary/10 hover:bg-primary/20 text-primary text-[11px] font-semibold flex items-center gap-1 transition-colors';
-        syncBtn.innerHTML = '<i data-lucide="zap" class="h-3 w-3"></i><span>Sync Here</span>';
-        syncBtn.onclick = (e) => {
-            e.stopPropagation();
-            const currentVidTime = videoPlayer.currentTime;
-            const newOffset = currentVidTime - cue.start;
-            subOffsetInput.value = newOffset.toFixed(1);
-            applySubtitleStyles();
-            showSubtitleDemoTemporary(1800);
-            renderCueExplorer(cueSearchInput.value.toLowerCase().trim());
-            showTemporaryAlert(`Synced cue #${idx + 1} to ${formatTime(currentVidTime)} (${newOffset >= 0 ? '+' : ''}${newOffset.toFixed(1)}s)`, 'success');
-        };
-
-        const seekBtn = document.createElement('button');
-        seekBtn.type = 'button';
-        seekBtn.className = 'px-2.5 py-1 rounded bg-secondary hover:bg-secondary/80 text-foreground text-[11px] font-medium flex items-center gap-1 transition-colors';
-        seekBtn.innerHTML = '<i data-lucide="play" class="h-3 w-3"></i><span>Seek</span>';
-        seekBtn.onclick = (e) => {
-            e.stopPropagation();
-            videoPlayer.currentTime = Math.max(0, cue.start + offset);
-            showTemporaryAlert(`Seeked to cue #${idx + 1} (${formatTime(cue.start + offset)})`, 'info');
-        };
-
-        actionsDiv.appendChild(syncBtn);
-        actionsDiv.appendChild(seekBtn);
-
-        row.appendChild(textDiv);
-        row.appendChild(actionsDiv);
-        cueListContainer.appendChild(row);
-    });
-
-    lucide.createIcons({ root: cueListContainer });
+if (autoSyncBtn) {
+    autoSyncBtn.addEventListener('click', autoSyncSubtitlesToAudio);
 }
 
 function formatTime(seconds) {
@@ -776,126 +514,6 @@ function formatTime(seconds) {
     if (h > 0) return `${h}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
     return `${m}:${s.toString().padStart(2, '0')}`;
 }
-
-function formatTimeWithMs(seconds) {
-    const m = Math.floor(seconds / 60);
-    const s = (seconds % 60).toFixed(2);
-    return `${m.toString().padStart(2, '0')}:${s.padStart(5, '0')}`;
-}
-
-// Subtitle Explorer Modal Events
-openSubtitleModalBtn.addEventListener('click', () => {
-    subtitleModal.classList.remove('hidden');
-    subtitleModal.classList.add('flex');
-    updateCueExplorerUI();
-});
-
-[closeSubtitleModalBtn, closeSubtitleModalBtn2].forEach(btn => {
-    if (btn) {
-        btn.addEventListener('click', () => {
-            subtitleModal.classList.add('hidden');
-            subtitleModal.classList.remove('flex');
-        });
-    }
-});
-
-subtitleModal.addEventListener('click', (e) => {
-    if (e.target === subtitleModal) {
-        subtitleModal.classList.add('hidden');
-        subtitleModal.classList.remove('flex');
-    }
-});
-
-if (cueSearchInput) {
-    cueSearchInput.addEventListener('input', (e) => {
-        renderCueExplorer(e.target.value.toLowerCase().trim());
-    });
-}
-
-// --- 2-Point Anchor Sync Logic ---
-twoPointSyncBtn.addEventListener('click', () => {
-    anchorSyncModal.classList.remove('hidden');
-    anchorSyncModal.classList.add('flex');
-});
-
-[closeAnchorModalBtn, cancelAnchorBtn].forEach(btn => {
-    if (btn) {
-        btn.addEventListener('click', () => {
-            anchorSyncModal.classList.add('hidden');
-            anchorSyncModal.classList.remove('flex');
-        });
-    }
-});
-
-captureAnchor1Btn.addEventListener('click', () => {
-    if (originalCues.length === 0) {
-        showTemporaryAlert('Load a subtitle file first.', 'error');
-        return;
-    }
-    const curTime = videoPlayer.currentTime;
-    // Find nearest cue
-    let nearest = originalCues.reduce((p, c) => Math.abs(c.start - curTime) < Math.abs(p.start - curTime) ? c : p, originalCues[0]);
-    anchorPoint1 = { videoTime: curTime, cueTime: nearest.start, text: nearest.text };
-    anchor1Status.textContent = `Video: ${formatTime(curTime)} | Sub: "${nearest.text.substring(0, 12)}..."`;
-    anchor1Status.classList.add('text-primary');
-    showTemporaryAlert(`Captured Anchor 1 at ${formatTime(curTime)}`, 'success');
-    checkAnchorSyncReadiness();
-});
-
-captureAnchor2Btn.addEventListener('click', () => {
-    if (originalCues.length === 0) {
-        showTemporaryAlert('Load a subtitle file first.', 'error');
-        return;
-    }
-    const curTime = videoPlayer.currentTime;
-    let nearest = originalCues.reduce((p, c) => Math.abs(c.start - curTime) < Math.abs(p.start - curTime) ? c : p, originalCues[0]);
-    anchorPoint2 = { videoTime: curTime, cueTime: nearest.start, text: nearest.text };
-    anchor2Status.textContent = `Video: ${formatTime(curTime)} | Sub: "${nearest.text.substring(0, 12)}..."`;
-    anchor2Status.classList.add('text-primary');
-    showTemporaryAlert(`Captured Anchor 2 at ${formatTime(curTime)}`, 'success');
-    checkAnchorSyncReadiness();
-});
-
-function checkAnchorSyncReadiness() {
-    if (anchorPoint1 && anchorPoint2 && anchorPoint1.cueTime !== anchorPoint2.cueTime) {
-        applyAnchorSyncBtn.disabled = false;
-    } else {
-        applyAnchorSyncBtn.disabled = true;
-    }
-}
-
-applyAnchorSyncBtn.addEventListener('click', () => {
-    if (!anchorPoint1 || !anchorPoint2) return;
-    const tv1 = anchorPoint1.videoTime;
-    const ts1 = anchorPoint1.cueTime;
-    const tv2 = anchorPoint2.videoTime;
-    const ts2 = anchorPoint2.cueTime;
-
-    const deltaTs = ts2 - ts1;
-    const deltaTv = tv2 - tv1;
-
-    if (Math.abs(deltaTs) < 0.1) {
-        showTemporaryAlert('Point 1 and Point 2 cannot be the same cue.', 'error');
-        return;
-    }
-
-    const scaleFactor = deltaTv / deltaTs;
-    const offsetConstant = tv1 - scaleFactor * ts1;
-
-    originalCues = originalCues.map(c => ({
-        start: scaleFactor * c.start + offsetConstant,
-        end: scaleFactor * c.end + offsetConstant,
-        text: c.text
-    }));
-
-    subOffsetInput.value = '0.0';
-    applySubtitleStyles();
-    showSubtitleDemoTemporary(2000);
-
-    anchorSyncModal.classList.add('hidden');
-    anchorSyncModal.classList.remove('flex');
-    showTemporaryAlert(`2-Point Calibration Complete (Speed: ${(scaleFactor * 100).toFixed(2)}%, Offset: ${offsetConstant.toFixed(1)}s)`, 'success');
-});
 
 function toggleSettings() {
     const isHidden = settingsPanel.classList.toggle('hidden');
@@ -1084,7 +702,6 @@ screenshotBtn.addEventListener('click', () => {
     captureCanvas.height = videoPlayer.videoHeight;
     const ctx = captureCanvas.getContext('2d');
     
-    // Apply filters
     const b = videoBrightnessInput.value;
     const c = videoContrastInput.value;
     const s = videoSaturationInput.value;
@@ -1128,10 +745,6 @@ function showTemporaryAlert(message, type = 'info') {
     }, 2800);
 }
 
-function showFeedbackToast(text) {
-    showTemporaryAlert(text, 'info');
-}
-
 // Subtitle Parsers (SRT / VTT / SSA / ASS)
 function srtToVtt(srtText) {
     const vttBody = srtText.replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2');
@@ -1171,7 +784,6 @@ function assToVtt(assText) {
                     let end = parts[endIdx].trim();
                     let text = parts.slice(textIdx).join(',').trim();
 
-                    // Convert H:MM:SS.CS to HH:MM:SS.MMM
                     const fixAssTime = (t) => {
                         const m = t.match(/^(\d+):(\d{2}):(\d{2})\.(\d{2})$/);
                         if (m) {
@@ -1184,7 +796,6 @@ function assToVtt(assText) {
                     start = fixAssTime(start);
                     end = fixAssTime(end);
 
-                    // Clean SSA/ASS formatting tags like {\i1}, {\pos(..)}, \N
                     text = text.replace(/\{[^}]+\}/g, '');
                     text = text.replace(/\\N/gi, '\n');
                     text = text.replace(/\\n/gi, ' ');
@@ -1239,7 +850,7 @@ function processSubtitleFile(file) {
                 showTemporaryAlert(`Subtitle loaded (${fileType}).`, 'success');
                 activeTrack = track.track;
                 applySubtitleOffset();
-                showSubtitleDemoTemporary(1800);
+                showSubtitleDemoTemporary(1500);
             }, { once: true });
         } catch (error) {
             console.error('Error processing subtitle:', error);
@@ -1473,11 +1084,6 @@ videoPlayer.addEventListener('timeupdate', () => {
             localStorage.setItem('resume_' + currentMediaId, videoPlayer.currentTime);
             lastSavedTime = currentTimeInt;
         }
-    }
-
-    // Dynamic Spoken Button text updates
-    if (originalCues.length > 0) {
-        updateSyncButtonState();
     }
 });
 
@@ -1767,15 +1373,24 @@ function handleKeydown(e) {
                 exitSeamlessFullscreen();
             }
             break;
-        case '[':
-            adjustSubtitleOffset(e.shiftKey ? -0.5 : -0.1);
+        case '[': {
+            const current = parseFloat(subOffsetInput.value) || 0;
+            const newOffset = Math.max(-60, Math.min(60, current - 0.1));
+            subOffsetInput.value = newOffset.toFixed(1);
+            applySubtitleStyles();
+            showSubtitleDemoTemporary(1000);
+            showTemporaryAlert(`Subtitle Offset: ${newOffset.toFixed(1)}s`, 'info');
             break;
-        case ']':
-            adjustSubtitleOffset(e.shiftKey ? 0.5 : 0.1);
+        }
+        case ']': {
+            const current = parseFloat(subOffsetInput.value) || 0;
+            const newOffset = Math.max(-60, Math.min(60, current + 0.1));
+            subOffsetInput.value = newOffset.toFixed(1);
+            applySubtitleStyles();
+            showSubtitleDemoTemporary(1000);
+            showTemporaryAlert(`Subtitle Offset: ${newOffset.toFixed(1)}s`, 'info');
             break;
-        case 'z': case 'Z': case '\\':
-            alignNearestCueToCurrentTime();
-            break;
+        }
         default: 
             handled = false;
     }

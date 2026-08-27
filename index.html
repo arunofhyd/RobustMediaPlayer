@@ -7,7 +7,7 @@
     <title>Robust Media Player</title>
 
     <meta name="description" content="A versatile media player supporting local files, HLS streams, playlists, audio visualization, subtitle sync, and video filters.">
-    <meta name="keywords" content="robust player, robust media player, rmp, media player, video player, audio player, local player, local media player, local video player with subs, subtitle customizer, VTT, SRT, local media, auto sync subtitles">
+    <meta name="keywords" content="robust player, robust media player, rmp, media player, video player, audio player, local player, local media player, local video player with subs, subtitle customizer, VTT, SRT, local media">
 
     <!-- Canonical URL -->
     <link rel="canonical" href="https://robustplayer.vercel.app/">
@@ -244,13 +244,9 @@
                             </div>
 
                             <!-- Subtitle Settings -->
-                            <div class="space-y-5">
+                            <div class="space-y-4">
                                 <div class="flex items-center justify-between">
-                                    <h4 class="text-xs font-bold text-muted-foreground uppercase tracking-widest">Subtitle Styling & Sync</h4>
-                                    <button id="peekPreviewBtn" type="button" class="text-xs text-primary hover:underline flex items-center gap-1 font-medium">
-                                        <i data-lucide="eye" class="h-3.5 w-3.5"></i>
-                                        <span>Peek Preview</span>
-                                    </button>
+                                    <h4 class="text-xs font-bold text-muted-foreground uppercase tracking-widest">Subtitles</h4>
                                 </div>
 
                                 <div class="grid grid-cols-2 md:grid-cols-3 gap-4">
@@ -282,104 +278,32 @@
                                     </div>
                                 </div>
 
-                                <!-- Auto-Sync & Timing Section -->
                                 <div class="pt-4 border-t space-y-4">
-                                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                                        <span class="text-xs font-semibold text-foreground flex items-center gap-1.5">
-                                            <i data-lucide="sparkles" class="h-4 w-4 text-amber-500"></i>
-                                            Smart Synchronization
-                                        </span>
-                                        <div class="flex items-center gap-2">
-                                            <button id="openSubtitleModalBtn" type="button" class="text-xs inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-secondary hover:bg-secondary/80 text-secondary-foreground transition-colors font-medium border border-border">
-                                                <i data-lucide="list" class="h-3.5 w-3.5"></i>
-                                                <span>Cue Explorer & Search</span>
-                                            </button>
-                                        </div>
-                                    </div>
-
-                                    <!-- 1-Click Audio Auto-Sync Banner -->
-                                    <div class="p-3 rounded-lg bg-primary/5 border border-primary/20 space-y-2">
-                                        <div class="flex items-center justify-between gap-3">
-                                            <div class="space-y-0.5">
-                                                <p class="text-xs font-medium text-foreground flex items-center gap-1.5">
-                                                    <i data-lucide="activity" class="h-4 w-4 text-primary"></i>
-                                                    Audio Voice Activity Auto-Sync
-                                                </p>
-                                                <p class="text-[11px] text-muted-foreground">Automatically detects speech activity bursts and aligns subtitle timings with cross-correlation analysis.</p>
-                                            </div>
-                                            <button id="autoSyncBtn" type="button" class="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 shadow-sm transition-all hover:scale-[1.02] active:scale-[0.98]">
-                                                <i data-lucide="zap" class="h-3.5 w-3.5 fill-current"></i>
-                                                <span>Auto-Sync Subs</span>
-                                            </button>
-                                        </div>
-                                        <div id="autoSyncStatus" class="hidden text-[11px] text-muted-foreground pt-1 border-t border-primary/10 flex items-center justify-between">
-                                            <span id="autoSyncStatusText">Analyzing audio track...</span>
-                                            <span id="autoSyncConfidence" class="font-mono text-xs font-semibold text-primary"></span>
-                                        </div>
-                                    </div>
-
-                                    <!-- Offset Slider and Nudge Buttons -->
-                                    <div class="space-y-2 bg-secondary/30 rounded-lg p-3 border border-border/50">
+                                    <div class="space-y-2">
                                         <div class="flex items-center justify-between">
                                             <label for="subOffset" class="text-xs font-medium text-muted-foreground">
-                                                Time Offset: <span id="currentSubOffset" class="font-mono text-primary font-bold">0.0</span>s
+                                                Subtitle Offset: <span id="currentSubOffset" class="font-mono text-primary font-semibold">0.0</span>s
                                             </label>
-                                            <button id="resetOffsetBtn" type="button" class="text-[11px] text-muted-foreground hover:text-foreground underline">
-                                                Reset (0.0s)
+                                            <button id="autoSyncBtn" type="button" class="inline-flex items-center gap-1 px-2 py-1 rounded bg-primary text-primary-foreground text-xs font-medium hover:bg-primary/90 transition-colors shadow-sm" title="Auto-detect and sync subtitle timing to audio">
+                                                <i data-lucide="zap" class="h-3 w-3 fill-current"></i>
+                                                <span>Auto-Sync</span>
                                             </button>
                                         </div>
                                         <input type="range" id="subOffset" min="-60" max="60" value="0.0" step="0.1" class="w-full h-2 bg-secondary rounded-lg appearance-none cursor-pointer">
-                                        
-                                        <!-- Nudge Buttons -->
-                                        <div class="flex items-center justify-between gap-1 pt-1">
-                                            <span class="text-[10px] text-muted-foreground font-medium">Nudge:</span>
-                                            <div class="flex items-center gap-1 flex-wrap justify-end">
-                                                <button type="button" class="nudge-btn px-2 py-0.5 text-[11px] font-mono rounded bg-background border hover:bg-accent transition-colors" data-nudge="-1.0">-1.0s</button>
-                                                <button type="button" class="nudge-btn px-2 py-0.5 text-[11px] font-mono rounded bg-background border hover:bg-accent transition-colors" data-nudge="-0.2">-0.2s</button>
-                                                <button type="button" class="nudge-btn px-2 py-0.5 text-[11px] font-mono rounded bg-background border hover:bg-accent transition-colors" data-nudge="-0.05">-50ms</button>
-                                                <button type="button" class="nudge-btn px-2 py-0.5 text-[11px] font-mono rounded bg-background border hover:bg-accent transition-colors text-primary font-semibold" data-nudge="0">0.0s</button>
-                                                <button type="button" class="nudge-btn px-2 py-0.5 text-[11px] font-mono rounded bg-background border hover:bg-accent transition-colors" data-nudge="0.05">+50ms</button>
-                                                <button type="button" class="nudge-btn px-2 py-0.5 text-[11px] font-mono rounded bg-background border hover:bg-accent transition-colors" data-nudge="0.2">+0.2s</button>
-                                                <button type="button" class="nudge-btn px-2 py-0.5 text-[11px] font-mono rounded bg-background border hover:bg-accent transition-colors" data-nudge="1.0">+1.0s</button>
-                                            </div>
-                                        </div>
                                     </div>
-
-                                    <!-- Quick Spoken Line Sync & Frame Drift Preset Grid -->
-                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                        <!-- Quick Spoken Line Sync -->
-                                        <div class="bg-secondary/40 rounded-lg p-3 space-y-1.5 border border-border/50 flex flex-col justify-between">
-                                            <div>
-                                                <label class="text-xs font-medium text-foreground block">Spoken Line Sync</label>
-                                                <p class="text-[10px] text-muted-foreground">Click the moment you hear this subtitle line spoken.</p>
-                                            </div>
-                                            <button id="syncSubStartBtn" type="button" class="w-full bg-background border rounded px-2.5 py-1.5 text-xs hover:bg-accent transition-colors text-left truncate flex items-center justify-between gap-2 shadow-sm">
+                                    
+                                    <div class="bg-secondary/50 rounded-lg p-3 space-y-2">
+                                        <label class="text-xs font-medium text-muted-foreground block">Quick Sync</label>
+                                        <p class="text-[10px] text-muted-foreground">Click when you hear the specific line.</p>
+                                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                            <button id="syncSubStartBtn" type="button" class="bg-background border rounded px-2 py-1.5 text-xs hover:bg-accent transition-colors text-left truncate flex items-center justify-between gap-2">
                                                 <span class="truncate">Wait for first sub...</span>
-                                                <i data-lucide="target" class="h-3.5 w-3.5 shrink-0 text-primary"></i>
+                                                <i data-lucide="target" class="h-3.5 w-3.5 shrink-0 text-muted-foreground"></i>
                                             </button>
                                         </div>
-
-                                        <!-- Framerate Drift Preset -->
-                                        <div class="bg-secondary/40 rounded-lg p-3 space-y-1.5 border border-border/50 flex flex-col justify-between">
-                                            <div>
-                                                <label for="subDriftPreset" class="text-xs font-medium text-foreground block">Framerate Drift Fix</label>
-                                                <p class="text-[10px] text-muted-foreground">Fixes subtitles getting slowly out of sync over time.</p>
-                                            </div>
-                                            <select id="subDriftPreset" class="w-full flex h-8 items-center rounded border border-input bg-background px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-ring">
-                                                <option value="1.0">Normal Speed (1.000x - No Drift)</option>
-                                                <option value="0.95904">23.976 → 25.000 FPS PAL (+4.27%)</option>
-                                                <option value="1.04271">25.000 PAL → 23.976 FPS (-4.09%)</option>
-                                                <option value="1.00100">24.000 → 23.976 FPS</option>
-                                                <option value="0.99900">23.976 → 24.000 FPS</option>
-                                            </select>
-                                        </div>
                                     </div>
 
-                                    <div class="w-full flex items-center justify-between pt-2">
-                                        <button id="twoPointSyncBtn" type="button" class="text-xs text-muted-foreground hover:text-foreground inline-flex items-center gap-1 font-medium">
-                                            <i data-lucide="git-commit" class="h-3.5 w-3.5"></i>
-                                            <span>2-Point Anchor Sync</span>
-                                        </button>
+                                    <div class="w-full flex justify-center">
                                         <button id="resetSettingsBtn" type="button" class="text-xs text-red-500 hover:text-red-600 font-medium underline">Reset to Defaults</button>
                                     </div>
                                 </div>
@@ -394,7 +318,7 @@
                     <!-- Audio Visualizer Canvas -->
                     <canvas id="audioVisualizer" class="absolute inset-0 w-full h-full pointer-events-none z-10 opacity-90"></canvas>
 
-                    <!-- Subtitle Demo (Dynamic Floating Preview) -->
+                    <!-- Subtitle Demo (Dynamic Preview: Appears on Change, Auto-hides after) -->
                     <div id="subtitleDemo" class="absolute z-50 bottom-8 left-1/2 -translate-x-1/2 pointer-events-none demo-hidden hidden">
                         <span id="demoText" class="px-2.5 py-1 rounded">The quick brown fox jumps over the lazy dog</span>
                     </div>
@@ -485,135 +409,31 @@
                      <i data-lucide="keyboard" class="h-5 w-5"></i>
                      Keyboard Shortcuts
                  </h3>
-                 <div class="space-y-2.5 max-h-[70vh] overflow-y-auto pr-1">
-                     <div class="flex justify-between text-sm py-1 border-b border-border/40">
+                 <div class="space-y-3">
+                     <div class="flex justify-between text-sm">
                          <span class="text-muted-foreground">Play / Pause</span>
                          <span class="font-mono bg-secondary px-2 py-0.5 rounded text-xs">Space</span>
                      </div>
-                     <div class="flex justify-between text-sm py-1 border-b border-border/40">
+                     <div class="flex justify-between text-sm">
                          <span class="text-muted-foreground">Seek Forward / Backward</span>
                          <span class="font-mono bg-secondary px-2 py-0.5 rounded text-xs">← / →</span>
                      </div>
-                     <div class="flex justify-between text-sm py-1 border-b border-border/40">
+                     <div class="flex justify-between text-sm">
                          <span class="text-muted-foreground">Volume Up / Down</span>
                          <span class="font-mono bg-secondary px-2 py-0.5 rounded text-xs">↑ / ↓</span>
                      </div>
-                     <div class="flex justify-between text-sm py-1 border-b border-border/40">
-                         <span class="text-muted-foreground">Mute / Unmute</span>
+                     <div class="flex justify-between text-sm">
+                         <span class="text-muted-foreground">Mute</span>
                          <span class="font-mono bg-secondary px-2 py-0.5 rounded text-xs">M</span>
                      </div>
-                     <div class="flex justify-between text-sm py-1 border-b border-border/40">
+                     <div class="flex justify-between text-sm">
                          <span class="text-muted-foreground">Fullscreen</span>
                          <span class="font-mono bg-secondary px-2 py-0.5 rounded text-xs">F</span>
                      </div>
-                     <div class="flex justify-between text-sm py-1 border-b border-border/40">
-                         <span class="text-muted-foreground">Subtitle Offset -0.1s / +0.1s</span>
+                     <div class="flex justify-between text-sm">
+                         <span class="text-muted-foreground">Subtitle Offset</span>
                          <span class="font-mono bg-secondary px-2 py-0.5 rounded text-xs">[ / ]</span>
                      </div>
-                     <div class="flex justify-between text-sm py-1 border-b border-border/40">
-                         <span class="text-muted-foreground">Subtitle Offset -0.5s / +0.5s</span>
-                         <span class="font-mono bg-secondary px-2 py-0.5 rounded text-xs">Shift + [ / ]</span>
-                     </div>
-                     <div class="flex justify-between text-sm py-1">
-                         <span class="text-muted-foreground">Quick Sync Spoken Cue</span>
-                         <span class="font-mono bg-secondary px-2 py-0.5 rounded text-xs">Z / \</span>
-                     </div>
-                 </div>
-             </div>
-        </div>
-
-        <!-- Subtitle Cue Explorer Modal -->
-        <div id="subtitleModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-background/80 backdrop-blur-sm p-4 animate-in fade-in">
-             <div class="w-full max-w-2xl max-h-[85vh] rounded-xl border bg-card shadow-2xl flex flex-col relative overflow-hidden">
-                 <!-- Modal Header -->
-                 <div class="p-4 sm:p-5 border-b flex items-center justify-between gap-3 bg-muted/20">
-                     <div class="flex items-center gap-2.5">
-                         <div class="p-2 rounded-lg bg-primary/10 text-primary">
-                             <i data-lucide="subtitles" class="h-5 w-5"></i>
-                         </div>
-                         <div>
-                             <h3 class="font-semibold text-base">Subtitle Dialogue Explorer</h3>
-                             <p id="cueModalSubtitle" class="text-xs text-muted-foreground">Search and align subtitle cues with real-time video playback</p>
-                         </div>
-                     </div>
-                     <button id="closeSubtitleModalBtn" class="text-muted-foreground hover:text-foreground p-1.5 rounded-lg hover:bg-secondary transition-colors" aria-label="Close Explorer">
-                         <i data-lucide="x" class="h-5 w-5"></i>
-                     </button>
-                 </div>
-
-                 <!-- Search and Stats Bar -->
-                 <div class="p-3 sm:px-5 sm:py-3 border-b bg-background/50 flex flex-col sm:flex-row items-center gap-2 justify-between">
-                     <div class="relative w-full sm:w-80">
-                         <i data-lucide="search" class="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground"></i>
-                         <input type="text" id="cueSearchInput" placeholder="Search dialogue (e.g. 'hello', 'wait')..." class="w-full pl-9 pr-3 py-1.5 text-xs bg-secondary/50 border rounded-md focus:outline-none focus:ring-1 focus:ring-primary">
-                     </div>
-                     <div class="flex items-center gap-2 text-xs text-muted-foreground shrink-0">
-                         <span id="cueCountBadge" class="bg-secondary px-2 py-0.5 rounded font-mono font-medium">0 cues</span>
-                         <span>•</span>
-                         <span id="modalActiveOffset">Offset: <strong class="text-primary font-mono">0.0s</strong></span>
-                     </div>
-                 </div>
-
-                 <!-- Cue List Container -->
-                 <div id="cueListContainer" class="flex-1 overflow-y-auto p-3 sm:p-5 space-y-2 divide-y divide-border/20">
-                     <div class="text-center py-12 text-muted-foreground text-sm space-y-2">
-                         <i data-lucide="file-question" class="h-10 w-10 mx-auto opacity-40"></i>
-                         <p>No subtitle file loaded.</p>
-                         <p class="text-xs opacity-70">Load an SRT or VTT file above to browse and sync cues.</p>
-                     </div>
-                 </div>
-
-                 <!-- Modal Footer -->
-                 <div class="p-3 px-5 border-t bg-muted/20 flex items-center justify-between text-xs text-muted-foreground">
-                     <span>Tip: Click <strong class="text-foreground">⚡ Sync Here</strong> to snap a line directly to current video time.</span>
-                     <button id="closeSubtitleModalBtn2" type="button" class="px-3 py-1.5 rounded-md bg-secondary hover:bg-secondary/80 text-foreground font-medium transition-colors">Done</button>
-                 </div>
-             </div>
-        </div>
-
-        <!-- 2-Point Anchor Sync Modal -->
-        <div id="anchorSyncModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-background/80 backdrop-blur-sm p-4 animate-in fade-in">
-             <div class="w-full max-w-md rounded-xl border bg-card p-5 sm:p-6 shadow-2xl relative space-y-4">
-                 <button id="closeAnchorModalBtn" class="absolute top-4 right-4 text-muted-foreground hover:text-foreground">
-                     <i data-lucide="x" class="h-5 w-5"></i>
-                 </button>
-                 <div class="space-y-1">
-                     <h3 class="font-semibold text-base flex items-center gap-2">
-                         <i data-lucide="git-commit" class="h-5 w-5 text-primary"></i>
-                         2-Point Anchor Calibration
-                     </h3>
-                     <p class="text-xs text-muted-foreground">Calibrate linear framerate stretch/drift across two spoken dialogue points in the video.</p>
-                 </div>
-
-                 <!-- Point A -->
-                 <div class="p-3 rounded-lg border bg-secondary/30 space-y-2">
-                     <div class="flex items-center justify-between">
-                         <span class="text-xs font-semibold text-foreground">Point 1 (Early Dialogue)</span>
-                         <span id="anchor1Status" class="text-[11px] text-muted-foreground font-mono">Not set</span>
-                     </div>
-                     <p class="text-[11px] text-muted-foreground">Play until an early line is spoken, then click Capture Point 1.</p>
-                     <button id="captureAnchor1Btn" type="button" class="w-full px-3 py-1.5 rounded bg-background border text-xs font-medium hover:bg-accent transition-colors flex items-center justify-center gap-1.5">
-                         <i data-lucide="map-pin" class="h-3.5 w-3.5 text-primary"></i>
-                         <span>Capture Point 1 at Current Time</span>
-                     </button>
-                 </div>
-
-                 <!-- Point B -->
-                 <div class="p-3 rounded-lg border bg-secondary/30 space-y-2">
-                     <div class="flex items-center justify-between">
-                         <span class="text-xs font-semibold text-foreground">Point 2 (Later Dialogue)</span>
-                         <span id="anchor2Status" class="text-[11px] text-muted-foreground font-mono">Not set</span>
-                     </div>
-                     <p class="text-[11px] text-muted-foreground">Play until a later line is spoken (e.g. 10-30 mins later), then click Capture Point 2.</p>
-                     <button id="captureAnchor2Btn" type="button" class="w-full px-3 py-1.5 rounded bg-background border text-xs font-medium hover:bg-accent transition-colors flex items-center justify-center gap-1.5">
-                         <i data-lucide="map-pin" class="h-3.5 w-3.5 text-primary"></i>
-                         <span>Capture Point 2 at Current Time</span>
-                     </button>
-                 </div>
-
-                 <div class="flex items-center justify-end gap-2 pt-2">
-                     <button id="cancelAnchorBtn" type="button" class="px-3 py-1.5 text-xs rounded border hover:bg-secondary">Cancel</button>
-                     <button id="applyAnchorSyncBtn" type="button" class="px-4 py-1.5 text-xs rounded bg-primary text-primary-foreground font-semibold hover:bg-primary/90 disabled:opacity-50" disabled>Calculate & Apply Drift Fix</button>
                  </div>
              </div>
         </div>
