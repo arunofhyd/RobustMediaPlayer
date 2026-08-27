@@ -98,11 +98,42 @@ input[type="range"]::-moz-range-thumb {
     border-radius: 50%;
 }
 
-/* Fade Animation (No movement) */
+/* Fade Animation */
 .fade-in {
     animation: fadeIn 0.3s ease-in-out;
 }
 @keyframes fadeIn {
     from { opacity: 0; }
     to { opacity: 1; }
+}
+
+/* Subtitle Demo Preview (Dynamic Popup) */
+#subtitleDemo {
+    transition: opacity 0.25s ease, transform 0.25s ease;
+    will-change: opacity, transform;
+}
+#subtitleDemo.demo-hidden {
+    opacity: 0 !important;
+    pointer-events: none !important;
+    transform: translate(-50%, 8px) scale(0.96) !important;
+}
+#subtitleDemo.demo-visible {
+    opacity: 1 !important;
+    pointer-events: none !important;
+    transform: translate(-50%, 0) scale(1) !important;
+}
+
+/* Subtitle Cue Explorer */
+.cue-item {
+    transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+.cue-item.active-cue {
+    border-color: hsl(var(--primary));
+    background-color: hsl(var(--primary) / 0.1);
+    box-shadow: 0 0 0 1px hsl(var(--primary) / 0.3);
+}
+.cue-item.active-cue .cue-badge {
+    background-color: hsl(var(--primary));
+    color: hsl(var(--primary-foreground));
+    font-weight: 600;
 }
