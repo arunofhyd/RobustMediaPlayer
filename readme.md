@@ -21,25 +21,27 @@ Built with native web technologies, it offers a desktop-class playback experienc
 
 | Feature | Robust Player | VLC / Desktop |
 | :--- | :--- | :--- |
+| **YouTube + Custom Subs** | 🎬 **Supported** (Sync SRT/VTT on YouTube) | ❌ **No direct YouTube custom subs** |
 | **Subtitles** | 🎨 **Live Style Edit** (Color/Size) | ⚙️ **Menu Digging** |
-| **Embeds** | 🌐 **Supported** (iFrames) | ❌ **Local Only** |
+| **Embeds** | 🌐 **Supported** (YouTube & iFrames) | ❌ **Local Only** |
 | **Installation** | ⚡ **None** (Web-Based) | 📦 **Required** |
 | **Drag & Drop** | ✅ **Seamless** | ✅ **Yes** |
 
 ## ✨ Key Features
 
-*   **Universal Playback**: ⏯️ Supports local video/audio (`.mp4`, `.mp3`, `.mkv`), HLS streams (`.m3u8`, `.ts`), and external embed links.
+*   **Universal Playback**: ⏯️ Supports local video/audio (`.mp4`, `.mp3`, `.mkv`), HLS streams (`.m3u8`, `.ts`), and **YouTube media URLs** (`watch?v=`, `youtu.be`, shorts, live).
+*   **YouTube Custom Subtitles**: 🎬 Load external `.srt`, `.vtt`, or `.ass` subtitle files directly onto any YouTube movie/video with real-time sync, customizable fonts, live offset adjustments, and Quick Sync.
 *   **Playlist System**: 📋 Queue multiple files with Loop (One/All), Shuffle, and Drag & Drop support.
 *   **Audio Visualizer**: 🎵 Real-time, randomized audio visualization for local audio files.
-*   **Smart Resume**: 🧠 Automatically remembers playback progress for local files and URLs.
-*   **Advanced Subtitles**: 📝 Full customization (Color, Size, Font), Time Offset adjustment, and Quick Sync.
-*   **Video Enhancements**: 🎨 Real-time controls for Brightness, Contrast, and Saturation.
+*   **Smart Resume**: 🧠 Automatically remembers playback progress for local files, URLs, and YouTube streams.
+*   **Advanced Subtitles**: 📝 Full customization (Color, Size, Font), Time Offset adjustment (`[` / `]`), and Quick Sync.
+*   **Video Enhancements**: 🎨 Real-time controls for Brightness, Contrast, and Saturation (works across native video and YouTube).
 *   **Power Tools**: 🛠️ Picture-in-Picture (PiP), Screenshot capture, and Frame-by-Frame stepping.
 *   **PWA Ready**: 📱 Installable as a Progressive Web App for offline use.
 *   **Privacy Focused**: 🔒 No server uploads; all processing happens locally in the browser.
 
 ## 📦 Tech Stack
-*   **Native HTML5** (`<video>`, `<iframe>`)
+*   **Native HTML5** (`<video>`, `<iframe>`, YouTube IFrame API)
 *   **Tailwind CSS** (Styling)
 *   **Vanilla JavaScript** (Logic)
 *   **HLS.js** (Streaming Support)

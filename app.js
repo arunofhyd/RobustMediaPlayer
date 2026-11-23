@@ -4,6 +4,9 @@ lucide.createIcons();
 // --- Core Application Logic ---
 const videoPlayer = document.getElementById('videoPlayer');
 const iframePlayer = document.getElementById('iframePlayer');
+const youtubePlayerContainer = document.getElementById('youtubePlayerContainer');
+const subtitleOverlay = document.getElementById('subtitleOverlay');
+const subtitleOverlayText = document.getElementById('subtitleOverlayText');
 const videoUrlInput = document.getElementById('videoUrl');
 const loadUrlBtn = document.getElementById('loadUrlBtn');
 const videoFileInput = document.getElementById('videoFile');
@@ -13,6 +16,7 @@ const mainCard = document.getElementById('mainCard');
 const dragDropOverlay = document.getElementById('dragDropOverlay');
 const themeToggle = document.getElementById('themeToggle');
 const loopToggle = document.getElementById('loopToggle');
+const overlayControls = document.getElementById('overlayControls');
 const feedbackIndicator = document.getElementById('feedbackIndicator');
 const indicatorIconWrapper = document.getElementById('indicatorIconWrapper');
 
@@ -72,8 +76,40 @@ let hls;
 let originalCues = [];
 let activeTrack = null;
 let playbackMode = 'normal'; // normal, loop-one, loop-all, shuffle
+let currentPlayerMode = 'video'; // 'video', 'youtube', 'iframe'
+let isYouTubeApiReady = false;
+let ytPlayer = null;
+let ytSubtitleTimer = null;
+let pendingYouTubeVideoId = null;
+let pendingYouTubeStartSec = 0;
 const SUB_SETTINGS_KEY = 'subtitleSettings';
 const URL_HISTORY_KEY = 'urlHistory';
+
+// YouTube IFrame API Ready Callback
+window.onYouTubeIframeAPIReady = function() {
+    isYouTubeApiReady = true;
+    if (pendingYouTubeVideoId) {
+        initOrLoadYouTubePlayer(pendingYouTubeVideoId, pendingYouTubeStartSec);
+        pendingYouTubeVideoId = null;
+    }
+};
+if (typeof YT !== 'undefined' && YT && YT.Player) {
+    isYouTubeApiReady = true;
+}
+
+function getCurrentPlaybackTime() {
+    if (currentPlayerMode === 'youtube' && ytPlayer && typeof ytPlayer.getCurrentTime === 'function') {
+        return ytPlayer.getCurrentTime() || 0;
+    }
+    return videoPlayer.currentTime || 0;
+}
+
+function getMediaDuration() {
+    if (currentPlayerMode === 'youtube' && ytPlayer && typeof ytPlayer.getDuration === 'function') {
+        return ytPlayer.getDuration() || 0;
+    }
+    return videoPlayer.duration || 0;
+}
 
 // Audio Context State
 let audioCtx;
@@ -147,6 +183,9 @@ function updatePlaybackModeUI() {
             title = 'Mode: Loop One';
             active = true;
             videoPlayer.loop = true;
+            if (currentPlayerMode === 'youtube' && ytPlayer && typeof ytPlayer.setLoop === 'function') {
+                ytPlayer.setLoop(true);
+            }
             break;
         case 'loop-all':
             iconName = 'repeat';
@@ -188,7 +227,7 @@ function showSubtitleDemoTemporary(duration = 1200) {
     if (activeTrack && activeTrack.activeCues && activeTrack.activeCues.length > 0) {
         textToShow = activeTrack.activeCues[0].text;
     } else if (originalCues && originalCues.length > 0) {
-        const curTime = videoPlayer.currentTime || 0;
+        const curTime = getCurrentPlaybackTime();
         let nearest = originalCues[0];
         let minDiff = Math.abs(originalCues[0].start - curTime);
         for (let i = 1; i < originalCues.length; i++) {
@@ -289,6 +328,19 @@ function applySubtitleStyles() {
     demoText.style.padding = '0';
     demoText.style.borderRadius = '0';
 
+    // Style the real-time subtitle overlay (used for YouTube and custom rendering)
+    if (subtitleOverlayText) {
+        const overlayFontSize = Math.max(1.2, Math.min(5.0, proportionalSize));
+        subtitleOverlayText.style.color = settings.fontColor;
+        subtitleOverlayText.style.fontFamily = settings.fontFamily;
+        subtitleOverlayText.style.fontSize = `clamp(16px, ${overlayFontSize}vw, ${settings.fontSize})`;
+        subtitleOverlayText.style.textShadow = '2px 2px 4px rgba(0, 0, 0, 0.95), 0 0 8px rgba(0, 0, 0, 0.85)';
+        subtitleOverlayText.style.lineHeight = '1.35';
+        subtitleOverlayText.style.backgroundColor = 'rgba(0, 0, 0, 0.55)';
+        subtitleOverlayText.style.padding = '4px 14px';
+        subtitleOverlayText.style.borderRadius = '0.375rem';
+    }
+
     applySubtitleOffset();
 }
 
@@ -296,7 +348,7 @@ function applySubtitleOffset() {
     const offset = parseFloat(subOffsetInput.value) || 0.0;
     currentSubOffsetSpan.textContent = offset.toFixed(1);
 
-    const tracks = videoPlayer.textTracks;
+    const tracks = videoPlayer.textTracks || [];
     let currentTrack = null;
 
     for (let i = 0; i < tracks.length; i++) {
@@ -306,46 +358,50 @@ function applySubtitleOffset() {
         }
     }
 
-    if (!currentTrack) return;
-
-    if (currentTrack !== activeTrack || originalCues.length === 0) {
-        if (currentTrack.cues && currentTrack.cues.length > 0) {
-            originalCues = Array.from(currentTrack.cues).map(cue => ({
-                start: cue.startTime,
-                end: cue.endTime,
-                text: cue.text
-            }));
-            activeTrack = currentTrack;
-        } else {
-            currentTrack.addEventListener('load', applySubtitleOffset, { once: true });
-            return;
+    if (currentTrack) {
+        if (currentTrack !== activeTrack || originalCues.length === 0) {
+            if (currentTrack.cues && currentTrack.cues.length > 0) {
+                originalCues = Array.from(currentTrack.cues).map(cue => ({
+                    start: cue.startTime,
+                    end: cue.endTime,
+                    text: cue.text
+                }));
+                activeTrack = currentTrack;
+            } else {
+                currentTrack.addEventListener('load', applySubtitleOffset, { once: true });
+            }
         }
+
+        while (currentTrack.cues && currentTrack.cues.length > 0) {
+            currentTrack.removeCue(currentTrack.cues[0]);
+        }
+
+        originalCues.forEach(cueData => {
+            const newStartTime = Math.max(0, cueData.start + offset);
+            const newEndTime = Math.max(newStartTime, cueData.end + offset);
+            const newCue = new VTTCue(newStartTime, newEndTime, cueData.text);
+            currentTrack.addCue(newCue);
+        });
+        currentTrack.mode = 'showing';
     }
 
-    while (currentTrack.cues.length > 0) {
-        currentTrack.removeCue(currentTrack.cues[0]);
-    }
-
-    originalCues.forEach(cueData => {
-        const newStartTime = Math.max(0, cueData.start + offset);
-        const newEndTime = Math.max(newStartTime, cueData.end + offset);
-        const newCue = new VTTCue(newStartTime, newEndTime, cueData.text);
-        currentTrack.addCue(newCue);
-    });
-    currentTrack.mode = 'showing';
-    
     // Update Quick Sync Button
     if (originalCues.length > 0) {
         const firstCue = originalCues[0];
         syncSubStartBtn.textContent = `Sync to: "${firstCue.text.replace(/\n/g, ' ').substring(0, 18)}..."`;
         syncSubStartBtn.onclick = () => {
-            const currentVidTime = videoPlayer.currentTime;
+            const currentVidTime = getCurrentPlaybackTime();
             const newOffset = currentVidTime - firstCue.start;
             subOffsetInput.value = newOffset.toFixed(1);
             applySubtitleStyles();
             showSubtitleDemoTemporary(1200);
             showTemporaryAlert(`Synced to ${formatTime(currentVidTime)}`, 'success');
         };
+    }
+
+    // Refresh overlay subtitle if YouTube is playing or paused
+    if (currentPlayerMode === 'youtube' && ytPlayer && typeof ytPlayer.getCurrentTime === 'function') {
+        updateSubtitleDisplay(ytPlayer.getCurrentTime());
     }
 }
 
@@ -364,6 +420,27 @@ async function autoSyncSubtitlesToAudio() {
         showTemporaryAlert('Load a subtitle file first.', 'error');
         return;
     }
+
+    if (currentPlayerMode === 'youtube') {
+        const curTime = (ytPlayer && typeof ytPlayer.getCurrentTime === 'function') ? ytPlayer.getCurrentTime() : 0;
+        const offset = parseFloat(subOffsetInput.value) || 0;
+        let nearest = originalCues[0];
+        let minDiff = Math.abs((originalCues[0].start + offset) - curTime);
+        for (let i = 1; i < originalCues.length; i++) {
+            const diff = Math.abs((originalCues[i].start + offset) - curTime);
+            if (diff < minDiff) {
+                minDiff = diff;
+                nearest = originalCues[i];
+            }
+        }
+        const newOffset = parseFloat((curTime - nearest.start).toFixed(1));
+        subOffsetInput.value = newOffset;
+        applySubtitleStyles();
+        showSubtitleDemoTemporary(1500);
+        showTemporaryAlert(`Auto-synced to current scene (${newOffset >= 0 ? '+' : ''}${newOffset}s)`, 'success');
+        return;
+    }
+
     if (videoPlayer.style.display === 'none' || (!videoPlayer.src && !lastMediaFile)) {
         showTemporaryAlert('Load a video/audio file first.', 'error');
         return;
@@ -534,6 +611,10 @@ if (document.pictureInPictureEnabled && pipToggle) {
     pipToggle.classList.remove('hidden');
     pipToggle.addEventListener('click', async () => {
         try {
+            if (currentPlayerMode === 'youtube') {
+                showTemporaryAlert('Picture-in-Picture for YouTube is available via YouTube player right-click menu.', 'info');
+                return;
+            }
             if (document.pictureInPictureElement) {
                 await document.exitPictureInPicture();
                 return;
@@ -659,7 +740,10 @@ function resetIdleCursorTimer() {
     target.classList.remove('hide-cursor');
     clearTimeout(idleCursorTimer);
     idleCursorTimer = setTimeout(() => {
-        if (isFullscreenActive() && !videoPlayer.paused) {
+        const isPlaying = currentPlayerMode === 'youtube'
+            ? (ytPlayer && typeof ytPlayer.getPlayerState === 'function' && ytPlayer.getPlayerState() === (window.YT ? YT.PlayerState.PLAYING : 1))
+            : !videoPlayer.paused;
+        if (isFullscreenActive() && isPlaying) {
             target.classList.add('hide-cursor');
         }
     }, 2500);
@@ -667,11 +751,14 @@ function resetIdleCursorTimer() {
 
 fullscreenToggle.addEventListener('click', toggleSeamlessFullscreen);
 
-// Double click video to toggle seamless fullscreen
-videoPlayer.addEventListener('dblclick', (e) => {
-    e.preventDefault();
-    toggleSeamlessFullscreen();
-});
+// Double click player to toggle seamless fullscreen
+if (playerContainer) {
+    playerContainer.addEventListener('dblclick', (e) => {
+        if (e.target.closest('button') || e.target.closest('input') || e.target.closest('select')) return;
+        e.preventDefault();
+        toggleSeamlessFullscreen();
+    });
+}
 
 if (playerContainer) {
     playerContainer.addEventListener('mousemove', resetIdleCursorTimer);
@@ -692,6 +779,10 @@ if (playerContainer) {
 
 // Screenshot Logic
 screenshotBtn.addEventListener('click', () => {
+    if (currentPlayerMode === 'youtube') {
+        showTemporaryAlert('Screenshots are restricted on embedded YouTube streams by browser security.', 'info');
+        return;
+    }
     if (videoPlayer.style.display === 'none' || !videoPlayer.src) {
         showTemporaryAlert('Load a video first.', 'error');
         return;
@@ -809,61 +900,130 @@ function assToVtt(assText) {
     return vtt;
 }
 
-function processSubtitleFile(file) {
-    if (videoPlayer.style.display === 'none' || !videoPlayer.src) {
-        showTemporaryAlert('Load a video first.', 'error');
-        subtitleFileInput.value = null;
-        return;
+function parseTimeToSeconds(timeStr) {
+    if (!timeStr) return 0;
+    const match = timeStr.trim().match(/^(?:(\d{1,2}):)?(\d{2}):(\d{2})[,\.](\d{2,3})$/);
+    if (!match) return 0;
+    const hours = parseInt(match[1] || '0', 10);
+    const minutes = parseInt(match[2], 10);
+    const seconds = parseInt(match[3], 10);
+    const millis = parseInt(match[4].padEnd(3, '0').slice(0, 3), 10);
+    return hours * 3600 + minutes * 60 + seconds + millis / 1000;
+}
+
+function parseVttToCues(vttText) {
+    const cues = [];
+    const clean = vttText.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+    const blocks = clean.split(/\n\s*\n/);
+    const timeLineRegex = /((?:\d{1,2}:)?\d{2}:\d{2}[,\.]\d{2,3})\s*-->\s*((?:\d{1,2}:)?\d{2}:\d{2}[,\.]\d{2,3})/;
+
+    for (const block of blocks) {
+        const lines = block.trim().split('\n');
+        let timeLineIdx = -1;
+        let timeMatch = null;
+        for (let i = 0; i < lines.length; i++) {
+            const m = lines[i].match(timeLineRegex);
+            if (m) {
+                timeMatch = m;
+                timeLineIdx = i;
+                break;
+            }
+        }
+        if (timeMatch && timeLineIdx !== -1) {
+            const start = parseTimeToSeconds(timeMatch[1]);
+            const end = parseTimeToSeconds(timeMatch[2]);
+            const text = lines.slice(timeLineIdx + 1).join('\n').trim();
+            if (text && end > start) {
+                cues.push({ start, end, text });
+            }
+        }
     }
+    return cues;
+}
 
-    const fileName = file.name.toLowerCase();
+function processSubtitleText(textContent, fileName = 'subtitles.vtt') {
+    const lowerName = fileName.toLowerCase();
     let fileType = 'WebVTT';
-    if (fileName.endsWith('.srt')) fileType = 'SubRip';
-    else if (fileName.endsWith('.ass') || fileName.endsWith('.ssa')) fileType = 'ASS';
-    else if (fileName.endsWith('.vtt')) fileType = 'WebVTT';
+    if (lowerName.endsWith('.srt')) fileType = 'SubRip';
+    else if (lowerName.endsWith('.ass') || lowerName.endsWith('.ssa')) fileType = 'ASS';
+    else if (lowerName.endsWith('.vtt')) fileType = 'WebVTT';
 
+    try {
+        let vttContent = textContent;
+        if (fileType === 'SubRip') {
+            vttContent = srtToVtt(textContent);
+        } else if (fileType === 'ASS') {
+            vttContent = assToVtt(textContent);
+        } else if (!vttContent.startsWith('WEBVTT')) {
+            vttContent = 'WEBVTT\n\n' + vttContent;
+        }
+
+        originalCues = parseVttToCues(vttContent);
+
+        const subtitleBlob = new Blob([vttContent], { type: 'text/vtt' });
+        const subtitleUrl = URL.createObjectURL(subtitleBlob);
+
+        clearTracks(false);
+        const track = document.createElement('track');
+        track.kind = 'subtitles';
+        track.label = `Local (${fileType})`;
+        track.srclang = 'en';
+        track.src = subtitleUrl;
+        track.default = true;
+        videoPlayer.appendChild(track);
+
+        track.addEventListener('load', () => {
+            activeTrack = track.track;
+            applySubtitleOffset();
+        }, { once: true });
+
+        applySubtitleStyles();
+        applySubtitleOffset();
+        showSubtitleDemoTemporary(1500);
+
+        if (currentPlayerMode === 'youtube') {
+            if (ytPlayer && typeof ytPlayer.getCurrentTime === 'function') {
+                updateSubtitleDisplay(ytPlayer.getCurrentTime());
+            }
+            showTemporaryAlert(`Subtitle loaded (${fileType}) - synced with YouTube!`, 'success');
+        } else {
+            showTemporaryAlert(`Subtitle loaded (${fileType}).`, 'success');
+        }
+    } catch (error) {
+        console.error('Error processing subtitle:', error);
+        showTemporaryAlert('Error processing subtitle file.', 'error');
+    }
+}
+
+function processSubtitleFile(file) {
     const reader = new FileReader();
     reader.onload = function(e) {
-        let textContent = e.target.result;
-        try {
-            if (fileType === 'SubRip') {
-                textContent = srtToVtt(textContent);
-            } else if (fileType === 'ASS') {
-                textContent = assToVtt(textContent);
-            } else if (!textContent.startsWith('WEBVTT')) {
-                textContent = 'WEBVTT\n\n' + textContent;
-            }
-
-            const subtitleBlob = new Blob([textContent], { type: 'text/vtt' });
-            const subtitleUrl = URL.createObjectURL(subtitleBlob);
-
-            clearTracks();
-            const track = document.createElement('track');
-            track.kind = 'subtitles';
-            track.label = `Local (${fileType})`;
-            track.srclang = 'en';
-            track.src = subtitleUrl;
-            track.default = true;
-            videoPlayer.appendChild(track);
-
-            track.addEventListener('load', () => {
-                showTemporaryAlert(`Subtitle loaded (${fileType}).`, 'success');
-                activeTrack = track.track;
-                applySubtitleOffset();
-                showSubtitleDemoTemporary(1500);
-            }, { once: true });
-        } catch (error) {
-            console.error('Error processing subtitle:', error);
-            showTemporaryAlert('Error processing subtitle file.', 'error');
-        }
+        processSubtitleText(e.target.result, file.name);
         subtitleFileInput.value = null;
     };
     reader.readAsText(file);
 }
 
-function clearTracks() {
-    originalCues = [];
-    activeTrack = null;
+async function fetchSubtitleFromUrl(url) {
+    try {
+        showTemporaryAlert('Loading subtitle from URL...', 'info');
+        const resp = await fetch(url);
+        if (!resp.ok) throw new Error('HTTP ' + resp.status);
+        const text = await resp.text();
+        const fileName = url.split('?')[0].split('/').pop() || 'subtitles.vtt';
+        processSubtitleText(text, fileName);
+    } catch (err) {
+        console.warn('Subtitle fetch error:', err);
+        showTemporaryAlert('Could not fetch subtitle URL (CORS or network error).', 'error');
+    }
+}
+
+function clearTracks(clearAll = false) {
+    if (clearAll) {
+        originalCues = [];
+        activeTrack = null;
+        if (subtitleOverlayText) subtitleOverlayText.innerHTML = '';
+    }
     while (videoPlayer.firstChild) {
         if (videoPlayer.firstChild.tagName === 'TRACK') {
             videoPlayer.removeChild(videoPlayer.firstChild);
@@ -873,18 +1033,213 @@ function clearTracks() {
     }
 }
 
+function extractYouTubeId(url) {
+    if (!url) return null;
+    url = url.trim();
+    if (/^[a-zA-Z0-9_-]{11}$/.test(url)) return url;
+    const regExp = /(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?|shorts|live)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/i;
+    const match = url.match(regExp);
+    return (match && match[1]) ? match[1] : null;
+}
+
+function extractYouTubeStartTime(url) {
+    if (!url) return 0;
+    const match = url.match(/[?&](?:t|start)=([0-9hms]+)/i);
+    if (!match) return 0;
+    const val = match[1];
+    if (/^\d+$/.test(val)) return parseInt(val, 10);
+    let total = 0;
+    const hours = val.match(/(\d+)h/i);
+    const mins = val.match(/(\d+)m/i);
+    const secs = val.match(/(\d+)s/i);
+    if (hours) total += parseInt(hours[1], 10) * 3600;
+    if (mins) total += parseInt(mins[1], 10) * 60;
+    if (secs) total += parseInt(secs[1], 10);
+    return total;
+}
+
+function initOrLoadYouTubePlayer(videoId, startSeconds = 0) {
+    if (currentMediaId) {
+        const savedTime = localStorage.getItem('resume_' + currentMediaId);
+        if (startSeconds === 0 && savedTime && parseFloat(savedTime) > 5) {
+            startSeconds = Math.floor(parseFloat(savedTime));
+            showTemporaryAlert('Resuming YouTube at ' + formatTime(startSeconds), 'info');
+        }
+    }
+
+    if (!isYouTubeApiReady || typeof YT === 'undefined' || !YT.Player) {
+        pendingYouTubeVideoId = videoId;
+        pendingYouTubeStartSec = startSeconds;
+        setTimeout(() => {
+            if (!ytPlayer && pendingYouTubeVideoId === videoId) {
+                fallbackYouTubeIframe(videoId, startSeconds);
+            }
+        }, 3000);
+        return;
+    }
+
+    if (ytPlayer && typeof ytPlayer.loadVideoById === 'function') {
+        ytPlayer.loadVideoById({
+            videoId: videoId,
+            startSeconds: startSeconds || 0
+        });
+        applyVideoFilters();
+        return;
+    }
+
+    try {
+        ytPlayer = new YT.Player('youtubePlayer', {
+            videoId: videoId,
+            playerVars: {
+                autoplay: 1,
+                controls: 1,
+                modestbranding: 1,
+                rel: 0,
+                playsinline: 1,
+                start: startSeconds || 0,
+                cc_load_policy: 0,
+                iv_load_policy: 3,
+                origin: window.location.origin
+            },
+            events: {
+                onReady: (event) => {
+                    showTemporaryAlert('YouTube stream loaded with subtitle sync.', 'success');
+                    event.target.playVideo();
+                    if (playbackMode === 'loop-one' && typeof event.target.setLoop === 'function') {
+                        event.target.setLoop(true);
+                    }
+                    applyVideoFilters();
+                },
+                onStateChange: (event) => {
+                    if (event.data === YT.PlayerState.PLAYING) {
+                        startYouTubeSubtitleSync();
+                        showFeedback('fa-play');
+                    } else if (event.data === YT.PlayerState.PAUSED) {
+                        stopYouTubeSubtitleSync();
+                        if (ytPlayer && typeof ytPlayer.getCurrentTime === 'function') {
+                            updateSubtitleDisplay(ytPlayer.getCurrentTime());
+                        }
+                        showFeedback('fa-pause');
+                    } else if (event.data === YT.PlayerState.ENDED) {
+                        stopYouTubeSubtitleSync();
+                        if (subtitleOverlayText) subtitleOverlayText.innerHTML = '';
+                        handleMediaEnded();
+                    }
+                },
+                onError: (event) => {
+                    console.warn('YouTube Player API Error:', event.data);
+                    fallbackYouTubeIframe(videoId, startSeconds);
+                }
+            }
+        });
+    } catch (err) {
+        console.error('Failed to init YT.Player:', err);
+        fallbackYouTubeIframe(videoId, startSeconds);
+    }
+}
+
+function fallbackYouTubeIframe(videoId, startSeconds = 0) {
+    if (!youtubePlayerContainer) return;
+    youtubePlayerContainer.innerHTML = `<iframe id="youtubeFallbackIframe" class="w-full h-full" src="https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&start=${startSeconds}&enablejsapi=1" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>`;
+    showTemporaryAlert('Loaded YouTube player in compatibility mode.', 'info');
+    applyVideoFilters();
+}
+
+function startYouTubeSubtitleSync() {
+    if (ytSubtitleTimer) return;
+    let lastResumeSaveSec = 0;
+    const tick = () => {
+        if (currentPlayerMode !== 'youtube' || !ytPlayer || typeof ytPlayer.getCurrentTime !== 'function') {
+            stopYouTubeSubtitleSync();
+            return;
+        }
+        const curTime = ytPlayer.getCurrentTime() || 0;
+        updateSubtitleDisplay(curTime);
+
+        // Smart resume saving every 2s
+        const curSec = Math.floor(curTime);
+        if (currentMediaId && curSec !== lastResumeSaveSec && curSec % 2 === 0) {
+            localStorage.setItem('resume_' + currentMediaId, curTime);
+            lastResumeSaveSec = curSec;
+        }
+
+        ytSubtitleTimer = requestAnimationFrame(tick);
+    };
+    ytSubtitleTimer = requestAnimationFrame(tick);
+}
+
+function stopYouTubeSubtitleSync() {
+    if (ytSubtitleTimer) {
+        cancelAnimationFrame(ytSubtitleTimer);
+        ytSubtitleTimer = null;
+    }
+}
+
+function updateSubtitleDisplay(currentTime) {
+    if (!subtitleOverlayText) return;
+    if (!originalCues || originalCues.length === 0) {
+        subtitleOverlayText.innerHTML = '';
+        return;
+    }
+    const offset = parseFloat(subOffsetInput ? subOffsetInput.value : 0) || 0.0;
+    const active = [];
+    for (let i = 0; i < originalCues.length; i++) {
+        const cue = originalCues[i];
+        if (currentTime >= cue.start + offset && currentTime <= cue.end + offset) {
+            active.push(cue.text);
+        }
+    }
+
+    if (active.length > 0) {
+        const escaped = active.map(t => {
+            return t
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/\n/g, '<br>');
+        }).join('<br>');
+
+        if (subtitleOverlayText.innerHTML !== escaped) {
+            subtitleOverlayText.innerHTML = escaped;
+        }
+    } else {
+        if (subtitleOverlayText.innerHTML !== '') {
+            subtitleOverlayText.innerHTML = '';
+        }
+    }
+}
+
 function setPlayerMode(mode) {
+    currentPlayerMode = mode;
     if (mode === 'video') {
-        videoPlayer.style.display = 'block';
+        if (ytPlayer && typeof ytPlayer.pauseVideo === 'function') ytPlayer.pauseVideo();
+        stopYouTubeSubtitleSync();
+        if (subtitleOverlayText) subtitleOverlayText.innerHTML = '';
+        if (youtubePlayerContainer) youtubePlayerContainer.classList.add('hidden');
         iframePlayer.style.display = 'none';
         iframePlayer.src = '';
+        videoPlayer.style.display = 'block';
         dragDropOverlay.classList.remove('pointer-events-none');
         if (overlayControls) overlayControls.classList.remove('hidden');
+    } else if (mode === 'youtube') {
+        videoPlayer.pause();
+        videoPlayer.style.display = 'none';
+        iframePlayer.style.display = 'none';
+        iframePlayer.src = '';
+        if (youtubePlayerContainer) youtubePlayerContainer.classList.remove('hidden');
+        dragDropOverlay.classList.remove('pointer-events-none');
+        if (overlayControls) overlayControls.classList.remove('hidden');
+        if (currentVideoBlobUrl) URL.revokeObjectURL(currentVideoBlobUrl);
+        currentVideoBlobUrl = null;
     } else {
+        if (ytPlayer && typeof ytPlayer.pauseVideo === 'function') ytPlayer.pauseVideo();
+        stopYouTubeSubtitleSync();
+        if (subtitleOverlayText) subtitleOverlayText.innerHTML = '';
+        if (youtubePlayerContainer) youtubePlayerContainer.classList.add('hidden');
         videoPlayer.style.display = 'none';
         videoPlayer.src = '';
         videoPlayer.poster = 'https://placehold.co/800x450/09090b/e4e4e7?text=External+Embed+Loaded';
-        clearTracks();
+        clearTracks(true);
         iframePlayer.style.display = 'block';
         dragDropOverlay.classList.add('pointer-events-none');
         if (overlayControls) overlayControls.classList.add('hidden');
@@ -897,10 +1252,9 @@ function setPlayerMode(mode) {
 }
 
 function convertYouTubeLink(url) {
-    const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/;
-    const match = url.match(regExp);
-    if (match && match[2].length === 11) {
-        return `https://www.youtube.com/embed/${match[2]}?autoplay=1`;
+    const videoId = extractYouTubeId(url);
+    if (videoId) {
+        return `https://www.youtube.com/embed/${videoId}?autoplay=1`;
     }
     return url;
 }
@@ -935,6 +1289,12 @@ function loadMediaSource(src, fileName = null) {
         return;
     }
 
+    // Check if input is a direct subtitle URL (.vtt / .srt / .ass)
+    if (src.match(/\.(vtt|srt|ass|ssa|sub)($|\?)/i)) {
+        fetchSubtitleFromUrl(src);
+        return;
+    }
+
     if (fileName) {
         currentMediaId = 'local_' + fileName;
     } else {
@@ -947,7 +1307,8 @@ function loadMediaSource(src, fileName = null) {
     const urlWithoutQuery = src.split('?')[0];
     const isDirectMediaFile = mediaExtensions.test(urlWithoutQuery) || (isBlobUrl && !isTsFile);
 
-    const isYouTube = src.includes('youtube.com') || src.includes('youtu.be');
+    const youtubeId = extractYouTubeId(src);
+    const isYouTube = Boolean(youtubeId);
     const isExternalLink = src.startsWith('http');
 
     const audioExtensions = /\.(mp3|wav|flac|m4a|aac|ogg)$/i;
@@ -964,7 +1325,20 @@ function loadMediaSource(src, fileName = null) {
         isVisualizerRunning = false;
     }
 
-    if (isTsFile && typeof Hls !== 'undefined' && Hls.isSupported()) {
+    if (isYouTube) {
+        safelyRevokeBlob(currentVideoBlobUrl);
+        currentMediaId = 'youtube_' + youtubeId;
+        setPlayerMode('youtube');
+        const startTime = extractYouTubeStartTime(src);
+        initOrLoadYouTubePlayer(youtubeId, startTime);
+        saveToHistory(src);
+        if (originalCues && originalCues.length > 0) {
+            showTemporaryAlert(`YouTube movie loaded with ${originalCues.length} subtitles ready.`, 'success');
+            applySubtitleOffset();
+        } else {
+            showTemporaryAlert('YouTube movie loaded. Load your subtitle file (.srt/.vtt) anytime!', 'info');
+        }
+    } else if (isTsFile && typeof Hls !== 'undefined' && Hls.isSupported()) {
         safelyRevokeBlob(currentVideoBlobUrl);
         setPlayerMode('video');
         hls = new Hls();
@@ -984,12 +1358,6 @@ function loadMediaSource(src, fileName = null) {
         videoPlayer.play().catch(e => console.log('Autoplay prevented:', e));
         showTemporaryAlert('Media loaded successfully.', 'success');
         if (!isBlobUrl) saveToHistory(src);
-    } else if (isYouTube) {
-        safelyRevokeBlob(currentVideoBlobUrl);
-        setPlayerMode('iframe');
-        iframePlayer.src = convertYouTubeLink(src);
-        showTemporaryAlert('YouTube embed loaded.', 'info');
-        saveToHistory(src);
     } else if (isExternalLink) {
         safelyRevokeBlob(currentVideoBlobUrl);
         setPlayerMode('iframe');
@@ -1038,6 +1406,13 @@ updateHistoryDatalist();
 loadUrlBtn.addEventListener('click', () => {
     loadMediaSource(videoUrlInput.value.trim());
     videoFileInput.value = '';
+});
+
+videoUrlInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+        e.preventDefault();
+        loadUrlBtn.click();
+    }
 });
 
 videoFileInput.addEventListener('change', (event) => {
@@ -1149,7 +1524,7 @@ function handleFileDrop(files) {
 });
 
 mainCard.addEventListener('dragenter', (e) => {
-    if (videoPlayer.style.display !== 'none' && e.dataTransfer.types.includes('Files')) {
+    if (e.dataTransfer && e.dataTransfer.types && (e.dataTransfer.types.includes('Files') || e.dataTransfer.types.includes('text/plain') || e.dataTransfer.types.includes('text/uri-list'))) {
         dragDropOverlay.style.display = 'flex';
     }
 }, false);
@@ -1162,7 +1537,15 @@ mainCard.addEventListener('dragleave', (e) => {
 
 mainCard.addEventListener('drop', (e) => {
     dragDropOverlay.style.display = 'none';
-    handleFileDrop(e.dataTransfer.files);
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+        handleFileDrop(e.dataTransfer.files);
+    } else {
+        const droppedText = e.dataTransfer.getData('text/plain') || e.dataTransfer.getData('text/uri-list');
+        if (droppedText && droppedText.trim()) {
+            videoUrlInput.value = droppedText.trim();
+            loadMediaSource(droppedText.trim());
+        }
+    }
 }, false);
 
 // Drag & Drop Sidebar
@@ -1277,12 +1660,19 @@ window.removeFromPlaylist = (e, index) => {
     renderPlaylist();
 };
 
-videoPlayer.addEventListener('ended', () => {
+function handleMediaEnded() {
+    if (playbackMode === 'loop-one') {
+        if (currentPlayerMode === 'youtube' && ytPlayer && typeof ytPlayer.seekTo === 'function') {
+            ytPlayer.seekTo(0);
+            ytPlayer.playVideo();
+        } else {
+            videoPlayer.play();
+        }
+        return;
+    }
     if (playlist.length === 0) return;
 
-    if (playbackMode === 'loop-one') {
-        videoPlayer.play(); 
-    } else if (playbackMode === 'loop-all') {
+    if (playbackMode === 'loop-all') {
         const nextIndex = (currentPlaylistIndex + 1) % playlist.length;
         playPlaylistItem(nextIndex);
     } else if (playbackMode === 'shuffle') {
@@ -1293,7 +1683,9 @@ videoPlayer.addEventListener('ended', () => {
             playPlaylistItem(currentPlaylistIndex + 1);
         }
     }
-});
+}
+
+videoPlayer.addEventListener('ended', handleMediaEnded);
 
 // Keyboard Shortcuts & Feedback
 function showFeedback(iconName) {
@@ -1334,35 +1726,85 @@ function showFeedback(iconName) {
 }
 
 function handleKeydown(e) {
-    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
-    if (videoPlayer.style.display === 'none') return;
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.isContentEditable) return;
+    
+    const isVideoMode = currentPlayerMode === 'video' && videoPlayer.style.display !== 'none';
+    const isYouTubeMode = currentPlayerMode === 'youtube' && ytPlayer;
+    if (!isVideoMode && !isYouTubeMode) return;
+
     let handled = true;
 
     switch (e.key) {
         case ' ':
             if (e.repeat) return;
-            videoPlayer.paused ? videoPlayer.play() : videoPlayer.pause();
+            if (isYouTubeMode) {
+                const state = typeof ytPlayer.getPlayerState === 'function' ? ytPlayer.getPlayerState() : -1;
+                if (state === (window.YT ? YT.PlayerState.PLAYING : 1)) {
+                    ytPlayer.pauseVideo();
+                    showFeedback('fa-pause');
+                } else {
+                    ytPlayer.playVideo();
+                    showFeedback('fa-play');
+                }
+            } else {
+                videoPlayer.paused ? videoPlayer.play() : videoPlayer.pause();
+            }
             break;
         case 'ArrowLeft':
-            videoPlayer.currentTime = Math.max(0, videoPlayer.currentTime - 5);
+            if (isYouTubeMode) {
+                const cur = (typeof ytPlayer.getCurrentTime === 'function' ? ytPlayer.getCurrentTime() : 0) || 0;
+                ytPlayer.seekTo(Math.max(0, cur - 5), true);
+                updateSubtitleDisplay(Math.max(0, cur - 5));
+            } else {
+                videoPlayer.currentTime = Math.max(0, videoPlayer.currentTime - 5);
+            }
             showFeedback('fa-backward');
             break;
         case 'ArrowRight':
-            videoPlayer.currentTime = Math.min(videoPlayer.duration, videoPlayer.currentTime + 5);
+            if (isYouTubeMode) {
+                const cur = (typeof ytPlayer.getCurrentTime === 'function' ? ytPlayer.getCurrentTime() : 0) || 0;
+                const dur = (typeof ytPlayer.getDuration === 'function' ? ytPlayer.getDuration() : cur + 3600) || (cur + 3600);
+                ytPlayer.seekTo(Math.min(dur, cur + 5), true);
+                updateSubtitleDisplay(Math.min(dur, cur + 5));
+            } else {
+                videoPlayer.currentTime = Math.min(videoPlayer.duration, videoPlayer.currentTime + 5);
+            }
             showFeedback('fa-forward');
             break;
         case 'ArrowUp':
-            videoPlayer.volume = Math.min(1, videoPlayer.volume + 0.1);
+            if (isYouTubeMode) {
+                const vol = typeof ytPlayer.getVolume === 'function' ? ytPlayer.getVolume() : 100;
+                const newVol = Math.min(100, vol + 10);
+                ytPlayer.setVolume(newVol);
+            } else {
+                videoPlayer.volume = Math.min(1, videoPlayer.volume + 0.1);
+            }
             showFeedback('fa-volume-up');
             break;
         case 'ArrowDown':
-            videoPlayer.volume = Math.max(0, videoPlayer.volume - 0.1);
+            if (isYouTubeMode) {
+                const vol = typeof ytPlayer.getVolume === 'function' ? ytPlayer.getVolume() : 100;
+                const newVol = Math.max(0, vol - 10);
+                ytPlayer.setVolume(newVol);
+            } else {
+                videoPlayer.volume = Math.max(0, videoPlayer.volume - 0.1);
+            }
             showFeedback('fa-volume-down');
             break;
         case 'm': case 'M':
             if (e.repeat) return;
-            videoPlayer.muted = !videoPlayer.muted;
-            showFeedback(videoPlayer.muted ? 'fa-volume-mute' : 'fa-volume-up');
+            if (isYouTubeMode) {
+                if (typeof ytPlayer.isMuted === 'function' && ytPlayer.isMuted()) {
+                    ytPlayer.unMute();
+                    showFeedback('fa-volume-up');
+                } else if (typeof ytPlayer.mute === 'function') {
+                    ytPlayer.mute();
+                    showFeedback('fa-volume-mute');
+                }
+            } else {
+                videoPlayer.muted = !videoPlayer.muted;
+                showFeedback(videoPlayer.muted ? 'fa-volume-mute' : 'fa-volume-up');
+            }
             break;
         case 'f': case 'F':
             if (e.repeat) return;
@@ -1520,8 +1962,11 @@ function applyVideoFilters() {
     const b = videoBrightnessInput.value;
     const c = videoContrastInput.value;
     const s = videoSaturationInput.value;
+    const filterStyle = `brightness(${b}%) contrast(${c}%) saturate(${s}%)`;
 
-    videoPlayer.style.filter = `brightness(${b}%) contrast(${c}%) saturate(${s}%)`;
+    videoPlayer.style.filter = filterStyle;
+    if (iframePlayer) iframePlayer.style.filter = filterStyle;
+    if (youtubePlayerContainer) youtubePlayerContainer.style.filter = filterStyle;
     
     valBrightness.textContent = b + '%';
     valContrast.textContent = c + '%';

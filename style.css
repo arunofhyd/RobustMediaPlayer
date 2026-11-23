@@ -153,7 +153,13 @@ input[type="range"]::-moz-range-thumb {
 .seamless-fullscreen video,
 :fullscreen iframe,
 :-webkit-full-screen iframe,
-.seamless-fullscreen iframe {
+.seamless-fullscreen iframe,
+:fullscreen #youtubePlayerContainer,
+:-webkit-full-screen #youtubePlayerContainer,
+.seamless-fullscreen #youtubePlayerContainer,
+:fullscreen #youtubePlayerContainer iframe,
+:-webkit-full-screen #youtubePlayerContainer iframe,
+.seamless-fullscreen #youtubePlayerContainer iframe {
     width: 100vw !important;
     height: 100vh !important;
     max-width: 100vw !important;

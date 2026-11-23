@@ -41,6 +41,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
     <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://www.youtube.com/iframe_api"></script>
 
     <script type="application/ld+json">
     {
@@ -165,9 +166,12 @@
 
                         <!-- URL Input -->
                         <div class="md:col-span-2 space-y-2">
-                            <label for="videoUrl" class="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">Video/Embed URL</label>
+                            <label for="videoUrl" class="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 flex items-center justify-between">
+                                <span>Video / Stream / YouTube URL</span>
+                                <span class="text-[11px] text-muted-foreground font-normal">YouTube, HLS (.m3u8, .ts), Direct MP4/MKV</span>
+                            </label>
                             <div class="flex w-full items-center space-x-2">
-                                <input type="text" id="videoUrl" list="urlHistory" placeholder="Enter link..."
+                                <input type="text" id="videoUrl" list="urlHistory" placeholder="Paste YouTube movie link, video URL, or HLS stream..."
                                        class="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50">
                                 <datalist id="urlHistory"></datalist>
                                 <button id="loadUrlBtn" class="inline-flex items-center justify-center rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4 py-2">
@@ -318,6 +322,11 @@
                     <!-- Audio Visualizer Canvas -->
                     <canvas id="audioVisualizer" class="absolute inset-0 w-full h-full pointer-events-none z-10 opacity-90"></canvas>
 
+                    <!-- Subtitle Overlay (For YouTube & Real-Time Sync) -->
+                    <div id="subtitleOverlay" class="absolute inset-0 pointer-events-none flex flex-col items-center justify-end pb-8 sm:pb-12 z-40 overflow-hidden select-none">
+                        <div id="subtitleOverlayText" class="text-center transition-all duration-75 max-w-[90%] px-3 py-1 font-sans"></div>
+                    </div>
+
                     <!-- Subtitle Demo (Dynamic Preview: Appears on Change, Auto-hides after) -->
                     <div id="subtitleDemo" class="absolute z-50 bottom-8 left-1/2 -translate-x-1/2 pointer-events-none demo-hidden hidden">
                         <span id="demoText" class="px-2.5 py-1 rounded">The quick brown fox jumps over the lazy dog</span>
@@ -354,6 +363,11 @@
                     </div>
 
                     <video id="videoPlayer" controls preload="auto" crossorigin="anonymous" class="w-full h-full object-contain" poster="https://placehold.co/800x450/09090b/e4e4e7?text=Ready+to+Load+Media"></video>
+
+                    <!-- YouTube Player Wrapper -->
+                    <div id="youtubePlayerContainer" class="w-full h-full hidden">
+                        <div id="youtubePlayer" class="w-full h-full"></div>
+                    </div>
 
                     <iframe id="iframePlayer" class="w-full h-full hidden" allowfullscreen allow="autoplay"></iframe>
                 </div>
@@ -434,6 +448,7 @@
                          <span class="text-muted-foreground">Subtitle Offset</span>
                          <span class="font-mono bg-secondary px-2 py-0.5 rounded text-xs">[ / ]</span>
                      </div>
+                     <p class="text-[11px] text-muted-foreground pt-2 border-t text-center">Shortcuts and custom subtitle syncing work on both local media and YouTube streams.</p>
                  </div>
              </div>
         </div>
